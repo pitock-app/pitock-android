@@ -4,22 +4,34 @@
     "slug": "pitock-android",
     "version": "0.1.0",
     "scheme": "pitock",
-    "platforms": ["android"],
+    "platforms": [
+      "android"
+    ],
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "android": {
-      "package": "app.pitock.prova",
+      "package": "app.pitock",
       "versionCode": 1,
       "allowBackup": false,
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.VIBRATE"
-      ]
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#F8FAFC"
+      }
     },
     "plugins": [
       "expo-router",
-      ["expo-secure-store", { "configureAndroidBackup": false, "faceIDPermission": false }],
+      [
+        "expo-secure-store",
+        {
+          "configureAndroidBackup": false,
+          "faceIDPermission": false
+        }
+      ],
       [
         "expo-image-picker",
         {
@@ -28,6 +40,7 @@
         }
       ],
       "@react-native-community/datetimepicker"
-    ]
+    ],
+    "icon": "./assets/icon.png"
   }
 }
