@@ -162,6 +162,11 @@ Uploads go through the in-memory queue (`src/lib/upload-queue.ts`), processed on
 `In attesa`, `Caricamento…`, `Caricato: lettura in corso`, `Già caricato` (duplicate) or the error, with retry and
 remove actions. Tapping a done or duplicate item opens the receipt.
 
+**Share from other apps**: Pitock appears in Android's "Condividi" menu for images and PDFs (one or several files,
+via `expo-share-intent`). The tabs layout calls `useShareIntent` (`src/lib/share-intent.ts`), which puts each shared
+file in the upload queue as its own receipt and opens Add. It reads the file through its `content://` URI. A share
+received before sign-in is kept by the native module and handled after sign-in, when the tabs mount.
+
 **Upload pipeline** (`src/lib/upload.ts`):
 
 1. Several photos: each is re-encoded to JPEG (max width 1600 px) and merged with `jpegsToPdf`.

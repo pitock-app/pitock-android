@@ -5,6 +5,7 @@ import { Icon, type IconName } from "@/ui/icons";
 import { Txt } from "@/ui/components";
 import { useTheme } from "@/ui/theme";
 import { useSession } from "@/lib/session";
+import { useShareIntent } from "@/lib/share-intent";
 import { supabase } from "@/lib/supabase";
 import { readTheme, saveTheme } from "@/lib/preferences";
 import { useState } from "react";
@@ -71,6 +72,7 @@ function Account() {
 
 export default function TabsLayout() {
   const t = useTheme();
+  useShareIntent();
   return (
     <Tabs
       screenOptions={{

@@ -48,6 +48,7 @@ device are the Supabase session, the theme preference and the dashboard layout, 
 | `session.tsx`      | The `QueryClient`, `SessionProvider` and `useSession`.                                               |
 | `upload.ts`        | Receipt upload pipeline (normalise file, SHA-256, signed upload, complete).                          |
 | `upload-queue.ts`  | In-memory sequential upload queue with a `useSyncExternalStore` hook.                                |
+| `share-intent.ts`  | `useShareIntent`: files shared from other apps go to the upload queue.                               |
 | `files.ts`         | MIME sniffing from magic bytes, upload size limit, hex encoding.                                     |
 | `pdf.ts`           | `jpegsToPdf`: builds a PDF with one JPEG per page (multi-part receipts).                             |
 | `chat-store.ts`    | In-memory chat conversation store.                                                                   |
