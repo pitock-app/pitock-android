@@ -3,7 +3,8 @@ import { useRouter } from "expo-router";
 import { useMemo, useState, type ReactNode } from "react";
 import { View } from "react-native";
 import {
-  Button, Card, Choice, DateField, ErrorCard, Field, Line, Loading, Row, Screen, Txt,
+  Button, Card, Choice, DateField, EmptyState, ErrorCard, Field, Line, Loading, PageHeader, Row,
+  Screen, Txt,
 } from "@/ui/components";
 import { Bars, LineChart, Pie, type Point } from "@/ui/charts";
 import { EntryEditor, type EntryEdit } from "@/ui/entry-editor";
@@ -207,7 +208,7 @@ function Calendar({ lines, from, to }: { lines: a.Line[]; from: string; to: stri
                 <View
                   style={{
                     position: "absolute", top: 2, right: 2, bottom: 2, left: 2, borderRadius: 8,
-                    backgroundColor: t.primary, opacity: 0.12 + 0.38 * (value / max),
+                    backgroundColor: t.brand, opacity: 0.12 + 0.38 * (value / max),
                   }}
                 />
               ) : null}
@@ -606,20 +607,26 @@ export default function Dashboard() {
 
   return (
     <Screen onRefresh={() => data.refetch()}>
-      <Choice
-        label="Periodo" options={PERIODS} value={period} labels={PERIOD_LABEL}
-        onChange={(next) => next && setPeriod(next)}
-      />
-      {period === "custom" ? (
-        <Row>
-          <DateField
-            label="Dal" value={custom.from} onChange={(v) => setCustom({ ...custom, from: v })}
-          />
-          <DateField
-            label="Al" value={custom.to} onChange={(v) => setCustom({ ...custom, to: v })}
-          />
-        </Row>
-      ) : null}
+      <PageHeader title="Dashboard" description="Dove vanno i tuoi soldi." />
+      <Card>
+        <Txt size={12} tone="muted" style={{ letterSpacing: 1 }}>PERIODO</Txt>
+        <Txt bold size={24}>{PERIOD_LABEL[period]}</Txt>
+        <Txt tone="muted">{valid ? `${day(from)} – ${day(to)}` : ""}</Txt>
+        <Choice
+          label="Periodo" hideLabel options={PERIODS} value={period} labels={PERIOD_LABEL}
+          onChange={(next) => next && setPeriod(next)}
+        />
+        {period === "custom" ? (
+          <Row>
+            <DateField
+              label="Dal" value={custom.from} onChange={(v) => setCustom({ ...custom, from: v })}
+            />
+            <DateField
+              label="Al" value={custom.to} onChange={(v) => setCustom({ ...custom, to: v })}
+            />
+          </Row>
+        ) : null}
+      </Card>
       {!valid ? (
         <Txt tone="danger">La data finale è prima di quella iniziale.</Txt>
       ) : data.isError && !data.data ? (
@@ -655,10 +662,14 @@ export default function Dashboard() {
             />
           ) : null}
           {total.count === 0 ? (
-            <Card title={filtered ? "Nessuna spesa con questi filtri" : "Nessuna spesa nel periodo"}>
-              <Txt tone="muted">Cambia periodo o aggiungi uno scontrino.</Txt>
-              <Button title="Aggiungi scontrino" onPress={() => router.push("/add")} />
-            </Card>
+            <EmptyState
+              icon="dashboard"
+              title={filtered ? "Nessuna spesa con questi filtri" : "Nessuna spesa nel periodo"}
+              description="Scegli un altro periodo oppure aggiungi uno scontrino."
+              action={
+                <Button kind="brand" title="Aggiungi scontrino" onPress={() => router.push("/add")} />
+              }
+            />
           ) : (
             <>
               <Card>

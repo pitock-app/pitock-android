@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Card, ErrorText, Field, Loading, Screen, Txt } from "@/ui/components";
+import { Button, Card, ErrorText, Field, Loading, PageHeader, Screen, Txt } from "@/ui/components";
 import { Bars, LineChart, Pie } from "@/ui/charts";
 import type { Schemas } from "@/lib/api";
 import { MAX_CHARS, useChat } from "@/lib/chat-store";
@@ -39,8 +39,12 @@ export default function Chat() {
   };
   return (
     <Screen>
+      <PageHeader
+        title="Chiedi a Pitock"
+        description="Domande sulle tue spese. I numeri vengono dai tuoi scontrini."
+      />
       {messages.length === 0 ? (
-        <Card title="Chiedi a Pitock" hint="Le risposte usano solo i tuoi scontrini. Ogni domanda usa l'AI.">
+        <Card title="Prova a chiedere:">
           {EXAMPLES.map((q) => (
             <Button key={q} kind="secondary" title={q} onPress={() => useChat.ask(q)} />
           ))}
@@ -65,7 +69,7 @@ export default function Chat() {
       <Field
         label="La tua domanda" value={text} onChangeText={setText} maxLength={MAX_CHARS} multiline
       />
-      <Button title="Invia" disabled={busy || !text.trim()} onPress={send} />
+      <Button kind="brand" title="Invia" disabled={busy || !text.trim()} onPress={send} />
       {messages.length ? (
         <Button kind="secondary" title="Nuova conversazione" onPress={useChat.clear} />
       ) : null}

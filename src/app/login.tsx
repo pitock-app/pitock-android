@@ -1,11 +1,14 @@
 import { useRouter } from "expo-router";
+import { Image } from "expo-image";
 import { useState } from "react";
+import { useColorScheme, View } from "react-native";
 import { Button, Card, ErrorText, Field, Screen, Txt } from "@/ui/components";
 import { authErrorMessage } from "@/lib/errors";
 import { supabase } from "@/lib/supabase";
 
 export default function Login() {
   const router = useRouter();
+  const scheme = useColorScheme();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -22,9 +25,14 @@ export default function Login() {
 
   return (
     <Screen top>
-      <Txt bold size={34} tone="primary">Pitock</Txt>
-      <Txt tone="muted">Fotografa gli scontrini e scopri dove vanno i tuoi soldi.</Txt>
-      <Card title="Accedi">
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, marginTop: 48, marginBottom: 8 }}>
+        <Image
+          source={scheme === "dark" ? require("../../assets/logo-light.png") : require("../../assets/logo.png")}
+          style={{ width: 40, height: 40 }}
+        />
+        <Txt bold size={20}>Pitock</Txt>
+      </View>
+      <Card title="Accedi" hint="Entra in Pitock con email e password.">
         <Field
           label="Email" value={email} onChangeText={setEmail} keyboardType="email-address"
           autoCapitalize="none" autoCorrect={false} autoComplete="email"
@@ -36,8 +44,16 @@ export default function Login() {
         />
         <ErrorText error={error} />
         <Button title="Accedi" busy={busy} onPress={() => void submit()} />
+        <Txt style={{ textAlign: "center" }}>
+          Non hai un account?{" "}
+          <Txt
+            accessibilityRole="link" style={{ textDecorationLine: "underline" }}
+            onPress={() => router.push("/register")}
+          >
+            Registrati
+          </Txt>
+        </Txt>
       </Card>
-      <Button kind="secondary" title="Crea un account" onPress={() => router.push("/register")} />
     </Screen>
   );
 }

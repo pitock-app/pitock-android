@@ -2,8 +2,12 @@ import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { Linking } from "react-native";
-import { Button, Card, ErrorText, Line, Screen, Txt } from "@/ui/components";
+import { Linking, View } from "react-native";
+import {
+  Button, Card, Choice, EmptyState, ErrorText, Line, PageHeader, Screen, Txt,
+} from "@/ui/components";
+import { Icon, type IconName } from "@/ui/icons";
+import { useTheme } from "@/ui/theme";
 import { uploadQueue, useUploadQueue } from "@/lib/upload-queue";
 
 const STATUS = {
@@ -14,8 +18,27 @@ const STATUS = {
   error: "Non riuscito",
 } as const;
 
+const MODES = ["camera", "file", "manual"] as const;
+const MODE_LABEL = { camera: "Foto", file: "File", manual: "Manuale" } as const;
+
+/** Icona in un cerchio tenue, come nei tab del sito. */
+function Circle({ icon }: { icon: IconName }) {
+  const t = useTheme();
+  return (
+    <View
+      style={{
+        width: 48, height: 48, borderRadius: 24, backgroundColor: t.soft, alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <Icon name={icon} size={22} color={t.muted} />
+    </View>
+  );
+}
+
 export default function Add() {
   const router = useRouter();
+  const [mode, setMode] = useState<(typeof MODES)[number]>("camera");
   const queue = useUploadQueue();
   const [parts, setParts] = useState<string[]>([]);
   const [error, setError] = useState<unknown>(null);
@@ -80,50 +103,84 @@ export default function Add() {
 
   return (
     <Screen>
-      <Card
-        title="Foto"
-        hint="Se lo scontrino è lungo, scatta più foto dall'alto in basso: diventano un solo PDF."
-      >
-        <Button
-          title={parts.length ? "Aggiungi un'altra parte" : "Scatta una foto"}
-          onPress={takePhoto}
-        />
-        {denied ? (
-          <>
-            <Txt tone="danger">Per scattare serve il permesso della fotocamera.</Txt>
-            <Button
-              kind="secondary"
-              title="Apri le impostazioni di Android"
-              onPress={() => void Linking.openSettings()}
-            />
-          </>
-        ) : null}
-        {parts.length ? (
-          <>
-            <Txt>{parts.length === 1 ? "1 foto pronta" : `${parts.length} parti pronte`}</Txt>
-            <Button title="Carica lo scontrino" onPress={uploadParts} />
-            <Button
-              kind="secondary"
-              title="Togli l'ultima foto"
-              onPress={() => setParts(parts.slice(0, -1))}
-            />
-          </>
-        ) : null}
-      </Card>
-      <Card title="File" hint="JPG, PNG, WebP o PDF fino a 10 MB. Ogni file è uno scontrino.">
-        <Button kind="secondary" title="Scegli dalla galleria" onPress={pickImages} />
-        <Button kind="secondary" title="Scegli immagini o PDF" onPress={pickDocuments} />
-      </Card>
-      <Card title="Manuale" hint="Non usa l'AI.">
-        <Button
-          kind="secondary"
-          title="Inserisci a mano"
-          onPress={() => router.push("/receipt/manual")}
-        />
-      </Card>
+      <PageHeader
+        title="Aggiungi scontrino"
+        description="Foto, file o inserimento manuale. I dati vengono letti da un modello di IA e possono contenere errori: controllali."
+      />
+      <Choice
+        label="Modo" hideLabel options={MODES} value={mode} labels={MODE_LABEL}
+        onChange={(next) => next && setMode(next)}
+      />
+      {mode === "camera" ? (
+        <View style={{ alignItems: "center", gap: 12, paddingVertical: 12 }}>
+          <Circle icon="camera" />
+          <Txt tone="muted" style={{ textAlign: "center" }}>
+            Inquadra lo scontrino su uno sfondo scuro e ben illuminato. Se è lungo, scatta più foto
+            dall'alto in basso: diventano un solo PDF.
+          </Txt>
+          <Button
+            kind="brand"
+            title={parts.length ? "Aggiungi un'altra parte" : "Scatta una foto"}
+            onPress={takePhoto}
+          />
+          {denied ? (
+            <>
+              <Txt tone="danger">Per scattare serve il permesso della fotocamera.</Txt>
+              <Button
+                kind="secondary"
+                title="Apri le impostazioni di Android"
+                onPress={() => void Linking.openSettings()}
+              />
+            </>
+          ) : null}
+          {parts.length ? (
+            <>
+              <Txt>{parts.length === 1 ? "1 foto pronta" : `${parts.length} parti pronte`}</Txt>
+              <Button title="Carica lo scontrino" onPress={uploadParts} />
+              <Button
+                kind="secondary"
+                title="Togli l'ultima foto"
+                onPress={() => setParts(parts.slice(0, -1))}
+              />
+            </>
+          ) : (
+            <>
+              <Txt tone="muted">oppure carica una foto dal dispositivo</Txt>
+              <Button kind="secondary" title="Carica una foto" onPress={pickImages} />
+            </>
+          )}
+        </View>
+      ) : mode === "file" ? (
+        <View style={{ alignItems: "center", gap: 12, paddingVertical: 12 }}>
+          <Circle icon="file" />
+          <Txt tone="muted" style={{ textAlign: "center" }}>
+            JPG, PNG, WebP o PDF fino a 10 MB. Ogni file è uno scontrino.
+          </Txt>
+          <Button kind="brand" title="Scegli immagini o PDF" onPress={pickDocuments} />
+          <Button kind="secondary" title="Scegli dalla galleria" onPress={pickImages} />
+        </View>
+      ) : (
+        <View style={{ alignItems: "center", gap: 12, paddingVertical: 12 }}>
+          <Circle icon="pencil" />
+          <Txt tone="muted" style={{ textAlign: "center" }}>
+            Esercente, data, totale e righe a mano. Non usa l'IA.
+          </Txt>
+          <Button
+            kind="brand" title="Inserisci a mano" onPress={() => router.push("/receipt/manual")}
+          />
+        </View>
+      )}
       <ErrorText error={error} />
+      <Txt size={20} bold accessibilityRole="header">Coda di caricamento</Txt>
+      {queue.length === 0 ? (
+        <EmptyState
+          icon="inbox"
+          title="Nessun file in coda"
+          description="Le foto e i file che aggiungi compaiono qui."
+        />
+      ) : null}
       {queue.length ? (
-        <Card title="Caricamenti" hint="Tieni aperta l'app fino alla fine dei caricamenti.">
+        <Card hint="Tieni aperta l'app fino alla fine dei caricamenti.">
           {queue.map((q) => (
             <Card key={q.id}>
               <Line
@@ -152,9 +209,6 @@ export default function Add() {
           ))}
         </Card>
       ) : null}
-      <Txt size={13} tone="muted">
-        I file vengono letti da un modello di AI, che può sbagliare: controlla i dati.
-      </Txt>
     </Screen>
   );
 }

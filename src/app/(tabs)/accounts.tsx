@@ -5,7 +5,8 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Alert, View } from "react-native";
 import {
-  Button, Card, Choice, DateField, ErrorCard, ErrorText, Field, Line, Loading, Row, Screen, Txt,
+  Button, Card, Choice, DateField, EmptyState, ErrorCard, ErrorText, Field, Line, Loading,
+  PageHeader, Row, Screen, Txt,
 } from "@/ui/components";
 import { api, type Schemas } from "@/lib/api";
 import {
@@ -33,6 +34,10 @@ export default function Accounts() {
   });
   return (
     <Screen onRefresh={() => accounts.refetch()}>
+      <PageHeader
+        title="Riconciliazione"
+        description="Movimenti dei tuoi conti confrontati con gli scontrini, senza contare due volte la stessa spesa."
+      />
       <Card
         title="Conti"
         hint="Aggiungi ogni conto, carta o app di pagamento e carica i movimenti esportati. Puoi ricaricare un export sovrapposto: i movimenti già presenti non si duplicano."
@@ -46,7 +51,11 @@ export default function Accounts() {
         ) : !accounts.data ? (
           <Loading />
         ) : accounts.data.items.length === 0 ? (
-          <Txt tone="muted">Nessun conto. Aggiungine uno e carica i movimenti della banca.</Txt>
+          <EmptyState
+            icon="landmark"
+            title="Nessun conto"
+            description="Aggiungi un conto e carica il CSV dei movimenti esportato dalla banca."
+          />
         ) : (
           accounts.data.items.map((account) => <Account key={account.id} account={account} />)
         )}
@@ -106,7 +115,7 @@ function NewAccount() {
         }
       />
       <Button
-        title="Aggiungi conto" busy={create.isPending} disabled={!name.trim()}
+        kind="brand" title="Aggiungi conto" busy={create.isPending} disabled={!name.trim()}
         onPress={() => create.mutate()}
       />
     </View>

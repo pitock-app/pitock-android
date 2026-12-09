@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import Constants from "expo-constants";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Button, Card, Choice, ErrorCard, Line, Screen, Txt } from "@/ui/components";
+import { Button, Card, Choice, ErrorCard, Line, PageHeader, Screen, Txt } from "@/ui/components";
 import { api } from "@/lib/api";
 import { unwrap } from "@/lib/client";
 import { readTheme, saveTheme, type ThemePreference } from "@/lib/preferences";
@@ -18,6 +18,7 @@ export default function Settings() {
   const me = useQuery({ queryKey: ["me"], queryFn: () => unwrap(api.GET("/v1/me")) });
   return (
     <Screen onRefresh={() => me.refetch()}>
+      <PageHeader title="Impostazioni" description="Provider AI, consumo e account." />
       <Card title="Il tuo account">
         <Txt>{me.data?.email ?? session?.user.email ?? ""}</Txt>
         {me.data ? (

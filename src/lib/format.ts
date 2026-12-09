@@ -11,11 +11,11 @@ export const SOURCE_LABEL = {
   camera: "Foto", file: "File", manual: "Manuale", bank: "Conto",
 } as const;
 export const STATUS_LABEL = {
-  pending_upload: "Da caricare",
+  pending_upload: "Caricamento incompleto",
   uploaded: "In coda",
-  processing: "In lettura",
-  extracted: "Letto",
-  failed: "Non riuscito",
+  processing: "In elaborazione",
+  extracted: "Pronto",
+  failed: "Errore",
 } as const;
 
 export const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

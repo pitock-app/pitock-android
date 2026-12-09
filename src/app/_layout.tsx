@@ -16,7 +16,8 @@ function Navigation() {
   return (
     <Stack
       screenOptions={{
-        headerStyle: { backgroundColor: t.card },
+        headerStyle: { backgroundColor: t.bg },
+        headerShadowVisible: false,
         headerTintColor: t.text,
         contentStyle: { backgroundColor: t.bg },
       }}

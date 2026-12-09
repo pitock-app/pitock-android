@@ -61,7 +61,7 @@ export default function Register() {
   }
   return (
     <Screen>
-      <Card title="Crea un account">
+      <Card title="Crea un account" hint="Registrati con email e password.">
         <Field
           label="Email" value={email} onChangeText={setEmail} keyboardType="email-address"
           autoCapitalize="none" autoCorrect={false} autoComplete="email"

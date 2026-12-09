@@ -7,9 +7,10 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { errorMessage } from "@/lib/errors";
 import { capitalize, formatDate } from "@/lib/format";
-import { useTheme } from "./theme";
+import { Icon, type IconName } from "./icons";
+import { RADIUS, useTheme } from "./theme";
 
-type Tone = "text" | "muted" | "danger" | "good" | "warn" | "primary";
+type Tone = "text" | "muted" | "danger" | "good" | "warn" | "primary" | "brand";
 
 export function Txt({
   size = 15, bold, tone = "text", style, ...props
@@ -69,29 +70,39 @@ export function Card({
   return (
     <View
       style={{
-        backgroundColor: t.card, borderColor: t.border, borderWidth: 1, borderRadius: 16,
-        padding: 16, gap: 10,
+        backgroundColor: t.card, borderColor: t.border, borderWidth: 1,
+        borderRadius: RADIUS.card, padding: 16, gap: 12, elevation: 1,
+        shadowColor: "#0f172a", shadowOpacity: 0.05, shadowRadius: 3, shadowOffset: { width: 0, height: 1 },
       }}
     >
-      {title ? <Txt bold size={17} accessibilityRole="header">{title}</Txt> : null}
-      {hint ? <Txt tone="muted" size={13}>{hint}</Txt> : null}
+      {title ? <Txt size={17} style={{ fontWeight: "600" }} accessibilityRole="header">{title}</Txt> : null}
+      {hint ? <Txt tone="muted" size={14}>{hint}</Txt> : null}
       {children}
     </View>
   );
 }
 
+/**
+ * Pulsanti del sito: `primary` inchiostro, `brand` ambra (azioni principali), `secondary`
+ * con bordo, `danger` rosso tenue.
+ */
 export function Button({
   title, onPress, kind = "primary", busy, disabled,
 }: {
   title: string;
   onPress: () => void;
-  kind?: "primary" | "secondary" | "danger";
+  kind?: "primary" | "brand" | "secondary" | "danger";
   busy?: boolean;
   disabled?: boolean;
 }) {
   const t = useTheme();
   const off = Boolean(busy || disabled);
-  const color = kind === "primary" ? t.onPrimary : kind === "danger" ? t.danger : t.primary;
+  const look = {
+    primary: { bg: t.primary, fg: t.onPrimary, border: t.primary },
+    brand: { bg: t.brand, fg: t.onBrand, border: t.brand },
+    secondary: { bg: t.card, fg: t.text, border: t.border },
+    danger: { bg: t.dangerSoft, fg: t.danger, border: t.dangerSoft },
+  }[kind];
   return (
     <Pressable
       accessibilityRole="button"
@@ -99,18 +110,17 @@ export function Button({
       disabled={off}
       onPress={onPress}
       style={({ pressed }) => ({
-        minHeight: 48, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12,
-        alignItems: "center", justifyContent: "center",
-        backgroundColor: kind === "primary" ? t.primary : "transparent",
-        borderWidth: kind === "primary" ? 0 : 1,
-        borderColor: kind === "danger" ? t.danger : t.border,
-        opacity: off ? 0.5 : pressed ? 0.8 : 1,
+        minHeight: 48, borderRadius: RADIUS.control, paddingHorizontal: 16, paddingVertical: 10,
+        alignItems: "center", justifyContent: "center", backgroundColor: look.bg,
+        borderWidth: 1, borderColor: look.border, opacity: off ? 0.5 : pressed ? 0.8 : 1,
       })}
     >
       {busy ? (
-        <ActivityIndicator color={color} />
+        <ActivityIndicator color={look.fg} />
       ) : (
-        <Text style={{ color, fontWeight: "700", fontSize: 15, textAlign: "center" }}>{title}</Text>
+        <Text style={{ color: look.fg, fontWeight: "500", fontSize: 15, textAlign: "center" }}>
+          {title}
+        </Text>
       )}
     </Pressable>
   );
@@ -120,14 +130,14 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
   const t = useTheme();
   return (
     <View style={{ gap: 4, flexGrow: 1, flexBasis: 100 }}>
-      <Txt size={13} tone="muted">{label}</Txt>
+      <Txt size={14} style={{ fontWeight: "500" }}>{label}</Txt>
       <TextInput
         accessibilityLabel={label}
         placeholderTextColor={t.muted}
         {...props}
         style={{
-          minHeight: 48, borderWidth: 1, borderColor: t.border, borderRadius: 12,
-          paddingHorizontal: 12, paddingVertical: 10, color: t.text, backgroundColor: t.bg,
+          minHeight: 48, borderWidth: 1, borderColor: t.input, borderRadius: RADIUS.control,
+          paddingHorizontal: 12, paddingVertical: 10, color: t.text, backgroundColor: t.card,
           fontSize: 16, textAlignVertical: props.multiline ? "top" : "center",
         }}
       />
@@ -143,9 +153,11 @@ export const Row = ({ children }: { children: ReactNode }) => (
 
 /** Scelta singola. Con `none` si può anche non scegliere niente. */
 export function Choice<T extends string>({
-  label, options, value, onChange, none, labels,
+  label, options, value, onChange, none, labels, hideLabel,
 }: {
   label: string;
+  /** Etichetta solo per i lettori di schermo, come i tab del sito. */
+  hideLabel?: boolean;
   options: readonly T[];
   value: T | null;
   onChange: (value: T | null) => void;
@@ -156,14 +168,15 @@ export function Choice<T extends string>({
   const all: (T | null)[] = none ? [null, ...options] : [...options];
   return (
     <View style={{ gap: 4 }}>
-      <Txt size={13} tone="muted">{label}</Txt>
+      {hideLabel ? null : <Txt size={14} style={{ fontWeight: "500" }}>{label}</Txt>}
       <ScrollView
         horizontal
+        style={{ backgroundColor: t.soft, borderRadius: 999, flexGrow: 0 }}
         showsHorizontalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         accessibilityRole="radiogroup"
         accessibilityLabel={label}
-        contentContainerStyle={{ gap: 8 }}
+        contentContainerStyle={{ gap: 4, padding: 4 }}
       >
         {all.map((option) => {
           const selected = option === value;
@@ -172,15 +185,15 @@ export function Choice<T extends string>({
               key={option ?? "_none"}
               accessibilityRole="radio"
               accessibilityState={{ checked: selected }}
+              hitSlop={4}
               onPress={() => onChange(option)}
               style={{
-                minHeight: 48, justifyContent: "center", paddingHorizontal: 14, borderRadius: 24,
-                borderWidth: 1,
-                borderColor: selected ? t.primary : t.border,
-                backgroundColor: selected ? t.soft : t.card,
+                minHeight: 40, justifyContent: "center", paddingHorizontal: 16, borderRadius: 999,
+                backgroundColor: selected ? t.card : "transparent",
+                elevation: selected ? 1 : 0,
               }}
             >
-              <Txt size={14} bold={selected} tone={selected ? "primary" : "text"}>
+              <Txt size={15} tone={selected ? "text" : "muted"} style={{ fontWeight: selected ? "600" : "400" }}>
                 {option === null ? none : (labels?.[option] ?? capitalize(option))}
               </Txt>
             </Pressable>
@@ -206,14 +219,26 @@ export function DateField({
       },
     });
   };
+  const t = useTheme();
   return (
-    <View style={{ gap: 4, flexGrow: 1 }}>
-      <Txt size={13} tone="muted">{label}</Txt>
-      <Button
-        kind="secondary"
-        title={value ? formatDate(`${value}T12:00:00Z`) : "Scegli la data"}
+    <View style={{ gap: 4, flexGrow: 1, flexBasis: 140 }}>
+      <Txt size={14} style={{ fontWeight: "500" }}>{label}</Txt>
+      {/* Come il campo data del sito: aspetto da campo di testo, il calendario si apre al tocco. */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${label}: ${value ? formatDate(`${value}T12:00:00Z`) : "nessuna data"}`}
         onPress={open}
-      />
+        style={{
+          minHeight: 48, borderWidth: 1, borderColor: t.input, borderRadius: RADIUS.control,
+          paddingHorizontal: 12, backgroundColor: t.card, flexDirection: "row",
+          alignItems: "center", justifyContent: "space-between",
+        }}
+      >
+        <Txt size={16} tone={value ? "text" : "muted"}>
+          {value ? formatDate(`${value}T12:00:00Z`) : "Scegli la data"}
+        </Txt>
+        <Icon name="calendar" size={18} color={t.text} />
+      </Pressable>
       {clearable && value ? (
         <Button kind="secondary" title="Togli la data" onPress={() => onChange("")} />
       ) : null}
@@ -268,5 +293,66 @@ export function Line({
       {value ? <Txt bold tone={tone}>{value}</Txt> : null}
       {onPress ? <Txt tone="muted">›</Txt> : null}
     </Pressable>
+  );
+}
+
+/** Titolo e descrizione in cima a ogni pagina, come PageHeader del sito. */
+export const PageHeader = ({ title, description }: { title: string; description?: string }) => (
+  <View style={{ gap: 4, marginBottom: 4 }}>
+    <Txt size={26} bold accessibilityRole="header">{title}</Txt>
+    {description ? <Txt tone="muted" size={15}>{description}</Txt> : null}
+  </View>
+);
+
+/** Etichetta piccola: `brand` piena (es. "Pronto"), `outline` con bordo, `danger` per gli errori. */
+export function Badge({
+  label, kind = "outline", icon,
+}: { label: string; kind?: "brand" | "outline" | "danger"; icon?: IconName }) {
+  const t = useTheme();
+  const look = {
+    brand: { bg: t.brand, fg: t.onBrand, border: t.brand },
+    outline: { bg: "transparent", fg: t.text, border: t.border },
+    danger: { bg: "transparent", fg: t.danger, border: t.danger },
+  }[kind];
+  return (
+    <View
+      style={{
+        flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start",
+        borderRadius: 999, borderWidth: 1, borderColor: look.border, backgroundColor: look.bg,
+        paddingHorizontal: 8, paddingVertical: 2,
+      }}
+    >
+      {icon ? <Icon name={icon} size={12} color={look.fg} /> : null}
+      <Text style={{ color: look.fg, fontSize: 12, fontWeight: "500" }}>{label}</Text>
+    </View>
+  );
+}
+
+/** Stato vuoto del sito: riquadro tratteggiato, icona in un cerchio, titolo, testo e azione. */
+export function EmptyState({
+  icon, title, description, action,
+}: { icon: IconName; title: string; description?: string; action?: ReactNode }) {
+  const t = useTheme();
+  return (
+    <View
+      style={{
+        borderWidth: 1, borderStyle: "dashed", borderColor: t.border, borderRadius: RADIUS.card,
+        padding: 24, gap: 10, alignItems: "center",
+      }}
+    >
+      <View
+        style={{
+          width: 48, height: 48, borderRadius: 24, backgroundColor: t.soft, alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <Icon name={icon} size={22} color={t.muted} />
+      </View>
+      <Txt bold size={17} style={{ textAlign: "center" }}>{title}</Txt>
+      {description ? (
+        <Txt tone="muted" style={{ textAlign: "center" }}>{description}</Txt>
+      ) : null}
+      {action}
+    </View>
   );
 }

@@ -4,8 +4,9 @@ import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { FlatList, Pressable, RefreshControl, View } from "react-native";
 import {
-  Button, Card, Choice, DateField, ErrorCard, Field, Loading, Row, Txt,
+  Badge, Button, Card, Choice, DateField, EmptyState, ErrorCard, Field, Loading, PageHeader, Row, Txt,
 } from "@/ui/components";
+import { Icon } from "@/ui/icons";
 import { useTheme } from "@/ui/theme";
 import { api, type Schemas } from "@/lib/api";
 import { unwrap } from "@/lib/client";
@@ -20,6 +21,7 @@ type Filters = {
   category: Schemas["Category"] | null;
   source: Schemas["ReceiptSource"] | null;
 };
+const SOURCE_ICON = { camera: "camera", file: "file", manual: "pencil" } as const;
 const NO_FILTERS: Filters = { from: "", to: "", status: null, category: null, source: null };
 
 export default function Receipts() {
@@ -83,7 +85,11 @@ export default function Receipts() {
       }
       ListHeaderComponent={
         <View style={{ gap: 10 }}>
-          <Field label="Cerca" value={search} onChangeText={setSearch} maxLength={100} />
+          <PageHeader title="Scontrini" description="Tutti i tuoi scontrini." />
+          <Field
+            label="Cerca esercente" placeholder="Es. Esselunga" value={search} onChangeText={setSearch}
+            maxLength={100}
+          />
           <Button
             kind="secondary"
             title={`${open ? "Chiudi" : "Apri"} i filtri${active ? ` (${active})` : ""}`}
@@ -129,14 +135,18 @@ export default function Receipts() {
         ) : list.isError ? (
           <ErrorCard error={list.error} retry={list.refetch} />
         ) : (
-          <Card title="Nessuno scontrino">
-            <Txt tone="muted">
-              {q || active ? "Prova a cambiare ricerca o filtri." : "Aggiungi il primo scontrino."}
-            </Txt>
-            {q || active ? null : (
-              <Button title="Aggiungi scontrino" onPress={() => router.push("/add")} />
-            )}
-          </Card>
+          <EmptyState
+            icon="receipt"
+            title="Nessuno scontrino"
+            description={
+              q || active ? "Prova a cambiare ricerca o filtri." : "Aggiungi il primo scontrino."
+            }
+            action={
+              q || active ? null : (
+                <Button kind="brand" title="Aggiungi scontrino" onPress={() => router.push("/add")} />
+              )
+            }
+          />
         )
       }
       ListFooterComponent={
@@ -151,8 +161,8 @@ export default function Receipts() {
           accessibilityRole="button"
           onPress={() => router.push({ pathname: "/receipt/[id]", params: { id: r.id } })}
           style={{
-            flexDirection: "row", gap: 12, alignItems: "center", padding: 12, borderRadius: 14,
-            borderWidth: 1, borderColor: t.border, backgroundColor: t.card,
+            flexDirection: "row", gap: 12, alignItems: "center", padding: 14, borderRadius: 14,
+            borderWidth: 1, borderColor: t.border, backgroundColor: t.card, elevation: 1,
           }}
         >
           {r.thumbnailUrl ? (
@@ -161,27 +171,40 @@ export default function Receipts() {
               source={{ uri: r.thumbnailUrl, cacheKey: r.id }}
               cachePolicy="memory"
               contentFit="cover"
-              style={{ width: 48, height: 64, borderRadius: 8 }}
+              style={{ width: 44, height: 44, borderRadius: 10 }}
             />
-          ) : null}
-          <View style={{ flex: 1, gap: 2 }}>
-            <Txt bold>{r.merchantName ?? "Senza negozio"}</Txt>
+          ) : (
+            <View
+              style={{
+                width: 44, height: 44, borderRadius: 10, backgroundColor: t.soft,
+                alignItems: "center", justifyContent: "center",
+              }}
+            >
+              <Icon name={SOURCE_ICON[r.source]} size={20} color={t.muted} />
+            </View>
+          )}
+          <View style={{ flex: 1, gap: 4 }}>
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <Txt bold style={{ flex: 1 }} numberOfLines={1}>
+                {r.merchantName ?? "Esercente non indicato"}
+              </Txt>
+              <Txt bold>{r.total === null ? "—" : money(r.total, r.currency ?? "EUR")}</Txt>
+            </View>
             <Txt size={13} tone="muted">
-              {[
-                formatDate(r.purchasedAt ?? r.createdAt),
-                r.category && capitalize(r.category),
-                SOURCE_LABEL[r.source],
-              ]
+              {[formatDate(r.purchasedAt ?? r.createdAt), r.category && capitalize(r.category)]
                 .filter(Boolean)
                 .join(" · ")}
             </Txt>
-            {r.status !== "extracted" ? (
-              <Txt size={13} tone={r.status === "failed" ? "danger" : "warn"}>
-                {STATUS_LABEL[r.status]}
-              </Txt>
-            ) : null}
+            <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
+              <Badge label={SOURCE_LABEL[r.source]} icon={SOURCE_ICON[r.source]} />
+              <Badge
+                label={STATUS_LABEL[r.status]}
+                kind={r.status === "extracted" ? "brand" : r.status === "failed" ? "danger" : "outline"}
+                icon={r.status === "extracted" ? "check" : r.status === "failed" ? "alert" : "clock"}
+              />
+            </View>
           </View>
-          <Txt bold>{money(r.total, r.currency ?? "EUR")}</Txt>
+          <Icon name="chevron" size={18} color={t.muted} />
         </Pressable>
       )}
     />

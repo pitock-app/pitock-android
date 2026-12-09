@@ -29,7 +29,7 @@ export function Bars({
   const total = points.reduce((s, p) => s + p.value, 0);
   return (
     <View style={{ gap: 10 }}>
-      {(all ? points : points.slice(0, limit)).map((p) => (
+      {(all ? points : points.slice(0, limit)).map((p, i) => (
         <Pressable
           key={p.key}
           accessible
@@ -49,7 +49,7 @@ export function Bars({
             <View
               style={{
                 height: 8, borderRadius: 4, width: `${(Math.abs(p.value) / max) * 100}%`,
-                backgroundColor: p.value < 0 ? t.danger : t.primary,
+                backgroundColor: p.value < 0 ? t.danger : SERIES[i % SERIES.length],
               }}
             />
           </View>
@@ -83,7 +83,7 @@ export function LineChart({
       <Svg width="100%" height={120} viewBox="0 0 300 100" preserveAspectRatio="none">
         <Polyline
           points={values.map((v, i) => `${x(i)},${y(v)}`).join(" ")}
-          fill="none" stroke={t.primary} strokeWidth={2.5}
+          fill="none" stroke={t.brand} strokeWidth={2.5}
         />
         {projected && last >= 0 ? (
           <Polyline
@@ -91,7 +91,7 @@ export function LineChart({
             fill="none" stroke={t.warn} strokeWidth={2} strokeDasharray="5 4"
           />
         ) : null}
-        {values.length === 1 ? <Circle cx={x(0)} cy={y(values[0]!)} r={3} fill={t.primary} /> : null}
+        {values.length === 1 ? <Circle cx={x(0)} cy={y(values[0]!)} r={3} fill={t.brand} /> : null}
       </Svg>
     </View>
   );
