@@ -3,9 +3,13 @@ import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Alert, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, ScrollView, TextInput, View } from "react-native";
+import { ChartCard, DataRows, SelectField } from "@/ui/dash";
+import { AccountSankey, flowRows } from "@/ui/flow";
+import { Icon } from "@/ui/icons";
+import { useTheme } from "@/ui/theme";
 import {
-  Button, Card, Choice, DateField, EmptyState, ErrorCard, ErrorText, Field, Line, Loading,
+  Button, Card, DateField, EmptyState, ErrorCard, ErrorText, Line, Loading,
   PageHeader, Row, Screen, Txt,
 } from "@/ui/components";
 import { api, type Schemas } from "@/lib/api";
@@ -61,7 +65,7 @@ export default function Accounts() {
         )}
         <NewAccount />
       </Card>
-      {accounts.data?.items.length ? <Summary /> : null}
+      {accounts.data?.items.length ? <Summary accounts={accounts.data.items} /> : null}
     </Screen>
   );
 }
@@ -73,6 +77,7 @@ const useRefresh = () => {
 };
 
 function NewAccount() {
+  const t = useTheme();
   const [name, setName] = useState("");
   const [kind, setKind] = useState<BankAccountKind>("bank");
   const [kindTouched, setKindTouched] = useState(false);
@@ -87,23 +92,27 @@ function NewAccount() {
     onSettled: refresh,
   });
   return (
-    <View style={{ gap: 8 }}>
-      <Field
-        label="Nome del conto" value={name} maxLength={60} placeholder="UniCredit, Revolut, PayPal…"
-        onChangeText={(value) => {
-          setName(value);
-          if (!kindTouched) setKind(guessKind(value));
-        }}
-      />
-      <Txt size={13} tone="muted">
-        Il nome compare nelle descrizioni degli altri conti: aiuta a riconoscere ricariche e
-        doppioni.
-      </Txt>
-      <Choice
-        label="Tipo" options={KINDS} labels={KIND_LABEL} value={kind}
+    <View style={{ gap: 12 }}>
+      <View style={{ gap: 6 }}>
+        <Txt size={14} bold>Nome del conto</Txt>
+        <TextInput
+          accessibilityLabel="Nome del conto" value={name} maxLength={60}
+          onChangeText={(value) => {
+            setName(value);
+            if (!kindTouched) setKind(guessKind(value));
+          }}
+          style={{
+            minHeight: 48, borderRadius: 10, borderWidth: 1, borderColor: t.input, backgroundColor: t.card,
+            paddingHorizontal: 14, color: t.text, fontSize: 16,
+          }}
+        />
+      </View>
+      <SelectField
+        label="Tipo" allLabel={KIND_LABEL[kind]} value={null}
+        options={KINDS.filter((k) => k !== kind).map((k) => ({ value: k, label: KIND_LABEL[k] }))}
         onChange={(next) => {
           if (!next) return;
-          setKind(next);
+          setKind(next as BankAccountKind);
           setKindTouched(true);
         }}
       />
@@ -115,14 +124,19 @@ function NewAccount() {
         }
       />
       <Button
-        kind="brand" title="Aggiungi conto" busy={create.isPending} disabled={!name.trim()}
+        kind="brand" title="+  Aggiungi conto" busy={create.isPending} disabled={!name.trim()}
         onPress={() => create.mutate()}
       />
+      <Txt size={13} tone="muted">
+        Il nome compare nelle descrizioni degli altri conti (es. «Revolut», «PayPal»): aiuta a
+        riconoscere ricariche e doppioni.
+      </Txt>
     </View>
   );
 }
 
 function Account({ account }: { account: Schemas["BankAccount"] }) {
+  const t = useTheme();
   const refresh = useRefresh();
   const [notes, setNotes] = useState<string[]>([]);
   const upload = useMutation({
@@ -186,20 +200,32 @@ function Account({ account }: { account: Schemas["BankAccount"] }) {
           .filter(Boolean)
           .join(" · ")}
       />
-      <Row>
-        <Button
-          kind="secondary" title={upload.isPending ? "Lettura…" : "Carica estratto"}
-          busy={upload.isPending} onPress={() => upload.mutate()}
-        />
-        <Button kind="danger" title="Elimina" busy={remove.isPending} onPress={confirmRemove} />
-      </Row>
+      <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
+        <Pressable
+          accessibilityRole="button" disabled={upload.isPending} onPress={() => upload.mutate()}
+          style={{
+            minHeight: 44, borderRadius: 10, borderWidth: 1, borderColor: t.border, backgroundColor: t.card,
+            flexDirection: "row", gap: 8, alignItems: "center", paddingHorizontal: 16,
+          }}
+        >
+          {upload.isPending ? <ActivityIndicator color={t.text} /> : <Icon name="upload" size={16} color={t.text} />}
+          <Txt>{upload.isPending ? "Lettura…" : "Carica estratto"}</Txt>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button" accessibilityLabel={`Elimina ${account.name}`} onPress={confirmRemove}
+          style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
+        >
+          {remove.isPending ? <ActivityIndicator color={t.text} /> : <Icon name="trash" size={18} color={t.text} />}
+        </Pressable>
+      </View>
       {notes.map((note) => <Txt key={note} size={13}>{note}</Txt>)}
       <ErrorText error={upload.error ?? remove.error} />
     </View>
   );
 }
 
-function Summary() {
+function Summary({ accounts }: { accounts: Schemas["BankAccount"][] }) {
+  const theme = useTheme();
   const router = useRouter();
   // Vuote = periodo di default del backend (ultimi 3 mesi).
   const [from, setFrom] = useState("");
@@ -217,30 +243,45 @@ function Summary() {
     onSuccess: refresh,
   });
   const data = rec.data;
+  const flows = data ? accountFlows(data) : [];
   const uncategorized = data
     ? new Set(
         data.transactions.filter((r) => r.amount < 0 && r.category === null).map((r) => r.description),
       ).size
     : 0;
-  const row = (r: Reconciliation["transactions"][number], outcome: boolean) => (
-    <Line
-      key={r.id}
-      title={r.counterparty ? `${r.counterparty} · ${r.description}` : r.description}
-      detail={[
-        day(r.date),
-        r.accountName,
-        r.category ? capitalize(r.category) : null,
-        outcome ? OUTCOME_LABEL[r.kind] + (r.merchantName ? ` · ${r.merchantName}` : "") : null,
-      ]
-        .filter(Boolean)
-        .join(" · ")}
-      value={money(r.amount)}
-      onPress={
-        outcome && r.receiptId
-          ? () => router.push({ pathname: "/receipt/[id]", params: { id: r.receiptId! } })
-          : undefined
-      }
-    />
+  const COLS = [78, 110, 190, 96, 80];
+  const table = (rows: Reconciliation["transactions"], outcome: boolean) => (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+      <View>
+        {[null, ...rows].map((r, i) => {
+          const cells = r
+            ? [
+                day(r.date), r.accountName,
+                (r.counterparty ? `${r.counterparty} · ` : "") + r.description,
+                r.category ? capitalize(r.category) : "", money(r.amount),
+                ...(outcome ? [OUTCOME_LABEL[r.kind] + (r.merchantName ? ` · ${r.merchantName}` : "")] : []),
+              ]
+            : ["Data", "Conto", "Descrizione", "Categoria", "Importo", ...(outcome ? ["Esito"] : [])];
+          const link = outcome && r?.receiptId ? r.receiptId : null;
+          return (
+            <Pressable
+              key={r?.id ?? "head"} disabled={!link}
+              onPress={link ? () => router.push({ pathname: "/receipt/[id]", params: { id: link } }) : undefined}
+              style={{ flexDirection: "row", gap: 8, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: theme.border }}
+            >
+              {cells.map((c, j) => (
+                <Txt
+                  key={j} size={13} bold={!r} numberOfLines={j === 2 ? 2 : 1}
+                  style={{ width: j === 5 ? 170 : COLS[j], textAlign: j === 4 ? "right" : "left" }}
+                >
+                  {c}
+                </Txt>
+              ))}
+            </Pressable>
+          );
+        })}
+      </View>
+    </ScrollView>
   );
 
   return (
@@ -259,25 +300,26 @@ function Summary() {
       ) : (
         <>
           {rec.isPlaceholderData ? <Loading /> : null}
-          <Txt tone="muted">Spesa complessiva</Txt>
-          <Txt bold size={30}>{money(data.totals.spending)}</Txt>
-          <Txt size={13} tone="muted">Scontrini + spese senza scontrino</Txt>
-          <Line title="Scontrini" value={money(data.totals.receipts)} />
-          <Line title="Spese senza scontrino" value={money(data.totals.uncovered)} />
-          <Line
-            title="Escluse"
-            detail={`Giroconti ${money(data.totals.transfers)} · saldi carta ${money(data.totals.settlements)} · doppioni ${money(data.totals.duplicates)}`}
-            value={money(data.totals.transfers + data.totals.settlements + data.totals.duplicates)}
-          />
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+            <Stat label="Spesa complessiva" value={money(data.totals.spending)} note="Scontrini + spese senza scontrino" />
+            <Stat label="Scontrini" value={money(data.totals.receipts)} />
+            <Stat label="Spese senza scontrino" value={money(data.totals.uncovered)} />
+            <Stat
+              label="Escluse"
+              value={money(data.totals.transfers + data.totals.settlements + data.totals.duplicates)}
+              note={`Giroconti ${money(data.totals.transfers)} · saldi carta ${money(data.totals.settlements)} · doppioni ${money(data.totals.duplicates)}`}
+            />
+          </View>
 
-          <Txt bold>Come si spostano i soldi</Txt>
-          <Txt size={13} tone="muted">
-            Dalle entrate ai conti, tra un conto e l'altro e infine alle spese. Tra due conti
-            conta il saldo netto.
-          </Txt>
-          {accountFlows(data).map((f) => (
-            <Line key={`${f.from}-${f.to}`} title={`${f.from} › ${f.to}`} value={money(f.value)} />
-          ))}
+          <ChartCard
+            title="Come si spostano i soldi"
+            description="Dalle entrate ai conti, tra un conto e l'altro (ricariche, saldo della carta) e infine alle spese. Tra due conti conta il saldo netto."
+            table={flows.length ? <DataRows rows={flowRows(flows)} /> : undefined}
+          >
+            <AccountSankey
+              flows={flows} accounts={accounts.map((a) => a.name)} income="Entrate" spending="Spese"
+            />
+          </ChartCard>
 
           <Txt bold>Spese senza scontrino</Txt>
           {uncategorized ? (
@@ -306,7 +348,7 @@ function Summary() {
           ) : null}
           <ErrorText error={categorize.error} />
           {data.transactions.some((r) => r.kind === "expense") ? (
-            data.transactions.filter((r) => r.kind === "expense").map((r) => row(r, false))
+            table(data.transactions.filter((r) => r.kind === "expense"), false)
           ) : (
             <Txt tone="muted">Nessuna spesa senza scontrino nel periodo.</Txt>
           )}
@@ -316,9 +358,25 @@ function Summary() {
             title={`${all ? "Nascondi" : "Mostra"} tutti i movimenti (${data.transactions.length})`}
             onPress={() => setAll(!all)}
           />
-          {all ? data.transactions.map((r) => row(r, true)) : null}
+          {all ? table(data.transactions, true) : null}
         </>
       )}
     </Card>
+  );
+}
+
+function Stat({ label, value, note }: { label: string; value: string; note?: string }) {
+  const t = useTheme();
+  return (
+    <View
+      style={{
+        width: "48%", flexGrow: 1, borderRadius: 14, borderWidth: 1, borderColor: t.border,
+        backgroundColor: t.card, padding: 14, gap: 4,
+      }}
+    >
+      <Txt size={14} tone="muted">{label}</Txt>
+      <Txt bold size={20}>{value}</Txt>
+      {note ? <Txt size={12} tone="muted">{note}</Txt> : null}
+    </View>
   );
 }

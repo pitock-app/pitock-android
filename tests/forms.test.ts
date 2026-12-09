@@ -28,10 +28,12 @@ it("converte il modulo e segnala il campo sbagliato", () => {
   expect(() => toManualInput({ ...form, items: [emptyItem()] })).toThrow("Riga 1");
 });
 
-it("la correzione conserva l'ora se il giorno resta uguale", () => {
-  const form = { ...emptyForm(), day: "2026-11-30" };
+it("la correzione conserva l'istante se giorno e ora restano uguali", () => {
+  // 17:45 UTC = 18:45 a Roma in novembre: il form mostra l'ora italiana.
+  const form = { ...emptyForm(), day: "2026-11-30", time: "18:45" };
   const original = { purchasedAt: "2026-11-30T17:45:00.000Z" };
   expect(toPatch(form, original).purchasedAt).toBe(original.purchasedAt);
-  expect(toPatch({ ...form, day: "2026-11-29" }, original).purchasedAt).toBe("2026-11-29");
+  expect(toPatch({ ...form, day: "2026-11-29" }, original).purchasedAt).toMatch(/^2026-11-29/);
+  expect(toPatch({ ...form, time: "" }, original).purchasedAt).toBe("2026-11-30");
   expect(toPatch({ ...form, day: "" }, original).purchasedAt).toBeNull();
 });

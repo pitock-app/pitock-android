@@ -1,5 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Stack } from "expo-router";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { StatusBar } from "expo-status-bar";
 import { Card, Loading, Screen, Txt } from "@/ui/components";
 import { useTheme } from "@/ui/theme";
@@ -24,16 +25,15 @@ function Navigation() {
     >
       <Stack.Protected guard={session !== null}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false, title: "Indietro" }} />
-        <Stack.Screen name="receipt/[id]" options={{ title: "Scontrino" }} />
-        <Stack.Screen name="receipt/edit" options={{ title: "Correggi" }} />
-        <Stack.Screen name="receipt/manual" options={{ title: "Inserimento manuale" }} />
-        <Stack.Screen name="settings/ai" options={{ title: "Provider AI" }} />
-        <Stack.Screen name="settings/usage" options={{ title: "Consumo AI" }} />
-        <Stack.Screen name="settings/account" options={{ title: "Account" }} />
+        <Stack.Screen name="receipt/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="receipt/edit" options={{ headerShown: false }} />
+        <Stack.Screen name="receipt/manual" options={{ headerShown: false }} />
+
+
       </Stack.Protected>
       <Stack.Protected guard={session === null}>
         <Stack.Screen name="login" options={{ headerShown: false }} />
-        <Stack.Screen name="register" options={{ title: "Registrati" }} />
+        <Stack.Screen name="register" options={{ headerShown: false }} />
       </Stack.Protected>
       <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
     </Stack>
@@ -42,7 +42,7 @@ function Navigation() {
 
 export default function RootLayout() {
   return (
-    <>
+    <GestureHandlerRootView style={{ flex: 1 }}>
       <StatusBar style="auto" />
       {isConfigured ? (
         <QueryClientProvider client={queryClient}>
@@ -60,6 +60,6 @@ export default function RootLayout() {
           </Card>
         </Screen>
       )}
-    </>
+    </GestureHandlerRootView>
   );
 }

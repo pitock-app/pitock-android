@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import { Button, Card, ErrorText, Field, Screen } from "@/ui/components";
+import { Button, Card, ErrorText, Field } from "@/ui/components";
+import { SettingsShell } from "@/ui/settings-shell";
 import { api } from "@/lib/api";
 import { unwrap } from "@/lib/client";
 import { supabase } from "@/lib/supabase";
@@ -12,7 +13,7 @@ export default function Account() {
     onSuccess: () => supabase.auth.signOut({ scope: "local" }),
   });
   return (
-    <Screen>
+    <SettingsShell active="account">
       <Card
         title="Elimina l'account"
         hint="Cancella per sempre account, scontrini, file, statistiche e chiavi salvate. Non si può annullare."
@@ -27,6 +28,6 @@ export default function Account() {
           disabled={confirm !== "ELIMINA"} onPress={() => remove.mutate()}
         />
       </Card>
-    </Screen>
+    </SettingsShell>
   );
 }

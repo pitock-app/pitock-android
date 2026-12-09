@@ -5,6 +5,9 @@ import { Icon, type IconName } from "@/ui/icons";
 import { Txt } from "@/ui/components";
 import { useTheme } from "@/ui/theme";
 import { useSession } from "@/lib/session";
+import { supabase } from "@/lib/supabase";
+import { readTheme, saveTheme } from "@/lib/preferences";
+import { useState } from "react";
 
 const tabIcon = (name: IconName) =>
   function TabIcon({ color, focused }: { color: ColorValue; focused: boolean }) {
@@ -31,16 +34,38 @@ function Account() {
   const t = useTheme();
   const router = useRouter();
   const { session } = useSession();
+  const scheme = useColorScheme();
+  const [, bump] = useState(0);
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="Impostazioni e account"
-      onPress={() => router.push("/settings")}
-      style={{ flexDirection: "row", alignItems: "center", gap: 6, padding: 12, maxWidth: 220 }}
-    >
-      <Icon name="user" size={18} color={t.text} />
-      <Txt size={14} numberOfLines={1}>{session?.user.email ?? ""}</Txt>
-    </Pressable>
+    <View style={{ flexDirection: "row", alignItems: "center" }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Impostazioni e account"
+        onPress={() => router.push("/settings-ai")}
+        style={{ flexDirection: "row", alignItems: "center", gap: 6, padding: 8, maxWidth: 170 }}
+      >
+        <Icon name="user" size={18} color={t.text} />
+        <Txt size={14} numberOfLines={1}>{session?.user.email ?? ""}</Txt>
+      </Pressable>
+      {/* Esce solo da questo telefono: le altre sessioni restano attive, anche senza rete. */}
+      <Pressable
+        accessibilityRole="button" accessibilityLabel="Esci" hitSlop={6}
+        onPress={() => void supabase.auth.signOut({ scope: "local" })}
+        style={{ width: 40, height: 44, alignItems: "center", justifyContent: "center" }}
+      >
+        <Icon name="logout" size={18} color={t.text} />
+      </Pressable>
+      <Pressable
+        accessibilityRole="button" accessibilityLabel="Cambia tema" hitSlop={6}
+        onPress={() => {
+          saveTheme((readTheme() === "system" ? scheme : readTheme()) === "dark" ? "light" : "dark");
+          bump((n) => n + 1);
+        }}
+        style={{ width: 40, height: 44, alignItems: "center", justifyContent: "center", marginRight: 4 }}
+      >
+        <Icon name={scheme === "dark" ? "sun" : "moon"} size={18} color={t.text} />
+      </Pressable>
+    </View>
   );
 }
 
@@ -103,7 +128,10 @@ export default function TabsLayout() {
         options={{ title: "Riconciliazione", tabBarIcon: tabIcon("landmark") }}
       />
       {/* Fuori dalla barra: si apre dall'utente in alto a destra. */}
-      <Tabs.Screen name="settings" options={{ href: null, title: "Impostazioni" }} />
+      <Tabs.Screen name="settings" options={{ tabBarButton: () => null, tabBarItemStyle: { display: "none" }, title: "Impostazioni" }} />
+      <Tabs.Screen name="settings-ai" options={{ tabBarButton: () => null, tabBarItemStyle: { display: "none" }, title: "Impostazioni" }} />
+      <Tabs.Screen name="settings-usage" options={{ tabBarButton: () => null, tabBarItemStyle: { display: "none" }, title: "Impostazioni" }} />
+      <Tabs.Screen name="settings-account" options={{ tabBarButton: () => null, tabBarItemStyle: { display: "none" }, title: "Impostazioni" }} />
     </Tabs>
   );
 }

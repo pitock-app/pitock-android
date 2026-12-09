@@ -2,9 +2,9 @@ import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { Linking, View } from "react-native";
+import { Linking, Pressable, View } from "react-native";
 import {
-  Button, Card, Choice, EmptyState, ErrorText, Line, PageHeader, Screen, Txt,
+  Button, Card, ErrorText, Line, PageHeader, Screen, Txt,
 } from "@/ui/components";
 import { Icon, type IconName } from "@/ui/icons";
 import { useTheme } from "@/ui/theme";
@@ -36,7 +36,36 @@ function Circle({ icon }: { icon: IconName }) {
   );
 }
 
+/** Tre schede a larghezza uguale, ognuna con la sua icona, come i tab del sito. */
+function Modes({ value, onChange }: { value: (typeof MODES)[number]; onChange: (m: (typeof MODES)[number]) => void }) {
+  const t = useTheme();
+  const icon = { camera: "camera", file: "file", manual: "pencil" } as const;
+  return (
+    <View
+      accessibilityRole="radiogroup"
+      style={{ flexDirection: "row", backgroundColor: t.soft, borderRadius: 14, padding: 4, gap: 4 }}
+    >
+      {MODES.map((m) => {
+        const on = m === value;
+        return (
+          <Pressable
+            key={m} accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={() => onChange(m)}
+            style={{
+              flex: 1, minHeight: 44, borderRadius: 11, flexDirection: "row", gap: 8, alignItems: "center",
+              justifyContent: "center", backgroundColor: on ? t.card : "transparent", elevation: on ? 1 : 0,
+            }}
+          >
+            <Icon name={icon[m]} size={16} color={on ? t.text : t.muted} />
+            <Txt tone={on ? "text" : "muted"} style={{ fontWeight: on ? "600" : "400" }}>{MODE_LABEL[m]}</Txt>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 export default function Add() {
+  const t = useTheme();
   const router = useRouter();
   const [mode, setMode] = useState<(typeof MODES)[number]>("camera");
   const queue = useUploadQueue();
@@ -107,22 +136,24 @@ export default function Add() {
         title="Aggiungi scontrino"
         description="Foto, file o inserimento manuale. I dati vengono letti da un modello di IA e possono contenere errori: controllali."
       />
-      <Choice
-        label="Modo" hideLabel options={MODES} value={mode} labels={MODE_LABEL}
-        onChange={(next) => next && setMode(next)}
-      />
+      <Modes value={mode} onChange={setMode} />
       {mode === "camera" ? (
         <View style={{ alignItems: "center", gap: 12, paddingVertical: 12 }}>
-          <Circle icon="camera" />
-          <Txt tone="muted" style={{ textAlign: "center" }}>
-            Inquadra lo scontrino su uno sfondo scuro e ben illuminato. Se è lungo, scatta più foto
-            dall'alto in basso: diventano un solo PDF.
+          <Pressable
+            accessibilityRole="button" onPress={takePhoto}
+            style={{
+              alignSelf: "stretch", minHeight: 56, borderRadius: 12, backgroundColor: t.brand,
+              flexDirection: "row", gap: 10, alignItems: "center", justifyContent: "center",
+            }}
+          >
+            <Icon name="camera" size={20} color={t.onBrand} />
+            <Txt size={18} style={{ color: t.onBrand }}>
+              {parts.length ? "Aggiungi un'altra parte" : "Scatta foto"}
+            </Txt>
+          </Pressable>
+          <Txt size={14} tone="muted" style={{ textAlign: "center" }}>
+            Si apre la fotocamera del telefono.
           </Txt>
-          <Button
-            kind="brand"
-            title={parts.length ? "Aggiungi un'altra parte" : "Scatta una foto"}
-            onPress={takePhoto}
-          />
           {denied ? (
             <>
               <Txt tone="danger">Per scattare serve il permesso della fotocamera.</Txt>
@@ -145,8 +176,17 @@ export default function Add() {
             </>
           ) : (
             <>
-              <Txt tone="muted">oppure carica una foto dal dispositivo</Txt>
-              <Button kind="secondary" title="Carica una foto" onPress={pickImages} />
+              <Txt size={14} tone="muted">oppure carica una foto dal dispositivo</Txt>
+              <Pressable
+                accessibilityRole="button" onPress={pickImages}
+                style={{
+                  minHeight: 44, borderRadius: 10, borderWidth: 1, borderColor: t.border, backgroundColor: t.card,
+                  flexDirection: "row", gap: 8, alignItems: "center", paddingHorizontal: 16,
+                }}
+              >
+                <Icon name="image" size={16} color={t.text} />
+                <Txt size={14}>Carica una foto</Txt>
+              </Pressable>
             </>
           )}
         </View>
@@ -173,11 +213,15 @@ export default function Add() {
       <ErrorText error={error} />
       <Txt size={20} bold accessibilityRole="header">Coda di caricamento</Txt>
       {queue.length === 0 ? (
-        <EmptyState
-          icon="inbox"
-          title="Nessun file in coda"
-          description="Le foto e i file che aggiungi compaiono qui."
-        />
+        <View
+          style={{
+            flexDirection: "row", gap: 12, alignItems: "center", borderWidth: 1, borderColor: t.border,
+            borderRadius: 12, padding: 16, backgroundColor: t.card,
+          }}
+        >
+          <Icon name="inbox" size={18} color={t.muted} />
+          <Txt size={14} style={{ flex: 1 }}>Nessun file in coda. Le foto e i file che aggiungi compaiono qui.</Txt>
+        </View>
       ) : null}
       {queue.length ? (
         <Card hint="Tieni aperta l'app fino alla fine dei caricamenti.">

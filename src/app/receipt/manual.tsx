@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Screen } from "@/ui/components";
-import { ReceiptFormView } from "@/ui/receipt-form";
+import { BackLink, ReceiptFormView } from "@/ui/receipt-form";
 import { api } from "@/lib/api";
 import { unwrap } from "@/lib/client";
 import { emptyForm, toManualInput } from "@/lib/receipt-form";
@@ -12,8 +12,9 @@ export default function Manual() {
   const client = useQueryClient();
   const [initial] = useState(emptyForm);
   return (
-    <Screen>
-      <ReceiptFormView
+    <Screen top>
+      <BackLink />
+      <ReceiptFormView submitLabel="Salva scontrino"
         initial={initial}
         onSave={async (form) => {
           const created = await unwrap(

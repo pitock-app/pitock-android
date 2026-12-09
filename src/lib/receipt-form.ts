@@ -25,6 +25,8 @@ export interface ReceiptForm {
   merchantVat: string;
   merchantAddress: string;
   day: string;
+  /** HH:MM in Italia; vuoto = senza ora. */
+  time: string;
   total: string;
   taxTotal: string;
   currency: string;
@@ -42,7 +44,7 @@ export const emptyItem = (): ItemForm => ({
 
 export const emptyForm = (): ReceiptForm => ({
   merchantName: "", merchantBrand: "", merchantVat: "", merchantAddress: "",
-  day: dayKey(new Date()), total: "", taxTotal: "", currency: "EUR",
+  day: dayKey(new Date()), time: "", total: "", taxTotal: "", currency: "EUR",
   paymentMethod: "sconosciuto", category: "altro", avoidability: null, notes: "", items: [],
 });
 
@@ -52,6 +54,7 @@ export const formFromExtraction = (e: S["ExtractionDetail"]): ReceiptForm => ({
   merchantVat: e.merchantVat ?? "",
   merchantAddress: e.merchantAddress ?? "",
   day: e.purchasedAt ? dayKey(e.purchasedAt) : "",
+  time: e.purchasedAt ? timeKey(e.purchasedAt) : "",
   total: numberToText(e.total),
   taxTotal: numberToText(e.taxTotal),
   currency: e.currency,
@@ -73,6 +76,40 @@ export const formFromExtraction = (e: S["ExtractionDetail"]): ReceiptForm => ({
     normalizedName: i.normalizedName,
   })),
 });
+
+const ZONE = "Europe/Rome";
+const zoned = (ms: number): Record<string, string> =>
+  Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: ZONE, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit",
+    }).formatToParts(ms).map((p) => [p.type, p.value]),
+  );
+
+/** Ora HH:MM in Italia, come la mostra il sito. */
+export const timeKey = (iso: string): string => {
+  const p = zoned(new Date(iso).getTime());
+  return `${p.hour}:${p.minute}`;
+};
+
+/** Giorno + HH:MM italiani in un istante ISO (gestisce ora legale). */
+function zonedIso(day: string, time: string): string {
+  const [y = 0, m = 1, d = 1] = day.split("-").map(Number);
+  const [h = 0, mi = 0] = time.split(":").map(Number);
+  const guess = Date.UTC(y, m - 1, d, h, mi);
+  const p = zoned(guess) as Record<string, string>;
+  const asUtc = Date.UTC(...(["year", "month", "day", "hour", "minute"] as const).map((k, i) => Number(p[k]) - (i === 1 ? 1 : 0)) as [number, number, number, number, number]);
+  return new Date(guess - (asUtc - guess)).toISOString();
+}
+
+/** Valore di purchasedAt: solo giorno se non c'è l'ora; errore se l'ora è malformata. */
+function purchasedAtOf(form: ReceiptForm): string | null {
+  if (!form.day) return null;
+  const time = form.time.trim();
+  if (!time) return form.day;
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new Error("Ora: usa il formato HH:MM, ad esempio 14:30.");
+  return zonedIso(form.day, time);
+}
 
 function number(text: string, label: string): number | null {
   const value = parseNumber(text);
@@ -127,7 +164,7 @@ export function toManualInput(form: ReceiptForm): S["ManualReceiptInput"] {
   const notes = form.notes.trim();
   return {
     merchantName,
-    purchasedAt: form.day,
+    purchasedAt: purchasedAtOf(form) as string,
     total,
     currency: currencyOf(form),
     paymentMethod: form.paymentMethod ?? "sconosciuto",
@@ -141,18 +178,21 @@ export function toManualInput(form: ReceiptForm): S["ManualReceiptInput"] {
   };
 }
 
-/** Corpo di PATCH /v1/extractions/{id}. Se il giorno non cambia, conserva anche l'ora. */
+/** Corpo di PATCH /v1/extractions/{id}. Se giorno e ora non cambiano, conserva l'istante originale. */
 export function toPatch(
   form: ReceiptForm,
   original: Pick<S["ExtractionDetail"], "purchasedAt">,
 ): S["ExtractionPatch"] {
-  const sameDay = original.purchasedAt !== null && dayKey(original.purchasedAt) === form.day;
+  const sameMoment =
+    original.purchasedAt !== null &&
+    dayKey(original.purchasedAt) === form.day &&
+    timeKey(original.purchasedAt) === form.time.trim();
   return {
     merchantName: form.merchantName.trim() || null,
     merchantBrand: form.merchantBrand.trim() || null,
     merchantVat: form.merchantVat.trim() || null,
     merchantAddress: form.merchantAddress.trim() || null,
-    purchasedAt: sameDay ? original.purchasedAt : form.day || null,
+    purchasedAt: sameMoment ? original.purchasedAt : purchasedAtOf(form),
     currency: currencyOf(form),
     total: number(form.total, "Totale"),
     taxTotal: number(form.taxTotal, "IVA totale"),

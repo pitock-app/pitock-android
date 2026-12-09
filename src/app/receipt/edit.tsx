@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Card, ErrorCard, Loading, Screen, Txt } from "@/ui/components";
-import { ReceiptFormView } from "@/ui/receipt-form";
+import { BackLink, ReceiptFormView } from "@/ui/receipt-form";
 import { api } from "@/lib/api";
 import { unwrap } from "@/lib/client";
 import { formFromExtraction, toPatch } from "@/lib/receipt-form";
@@ -19,7 +19,8 @@ export default function Edit() {
   });
   const extraction = detail.data?.extraction;
   return (
-    <Screen>
+    <Screen top>
+      <BackLink />
       {detail.isPending ? (
         <Loading />
       ) : detail.isError ? (

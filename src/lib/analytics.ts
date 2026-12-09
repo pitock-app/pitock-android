@@ -194,6 +194,7 @@ export interface Product {
   key: string;
   name: string;
   type: string;
+  category: Category;
   size: number | null;
   sizeUnit: ItemFact["sizeUnit"];
   spent: number;
@@ -221,6 +222,7 @@ export function buildProducts(lines: Line[]): Product[] {
         key,
         name: i.normalizedName ? [type, i.brand, format].filter(Boolean).join(" ") : type,
         type: clean(type),
+        category: l.category,
         size: i.size,
         sizeUnit: i.sizeUnit,
         spent: 0,
@@ -296,12 +298,13 @@ export function inflation(products: Product[]) {
   };
 }
 
-const BASE_UNIT: Record<string, { unit: "kg" | "l"; factor: number }> = {
+const BASE_UNIT: Record<string, { unit: "kg" | "l" | "pz"; factor: number }> = {
   g: { unit: "kg", factor: 0.001 },
   kg: { unit: "kg", factor: 1 },
   ml: { unit: "l", factor: 0.001 },
   cl: { unit: "l", factor: 0.01 },
   l: { unit: "l", factor: 1 },
+  pz: { unit: "pz", factor: 1 },
 };
 
 /** Formati e marche dello stesso tipo di prodotto, confrontati al kg o al litro. */
@@ -314,11 +317,19 @@ export function unitPrices(products: Product[]) {
   });
   return [...groupBy(priced, (p) => `${p.product.type}|${p.unit}`).values()]
     .filter((options) => options.length > 1)
-    .map((options) => ({
-      type: options[0]!.product.type,
-      unit: options[0]!.unit,
-      options: options.sort((a, b) => a.price - b.price),
-    }));
+    .map((options) => {
+      const sorted = options.sort((a, b) => a.price - b.price);
+      const priciest = sorted[sorted.length - 1]!.price;
+      return {
+        type: sorted[0]!.product.type,
+        unit: sorted[0]!.unit,
+        options: sorted,
+        gap: ((priciest - sorted[0]!.price) / priciest) * 100,
+      };
+    })
+    // Stesso prezzo al kg: niente da scegliere, come sul sito.
+    .filter((g) => g.gap >= 1)
+    .sort((x, y) => y.gap - x.gap);
 }
 
 // ---- evitabilità ----

@@ -1,5 +1,8 @@
 import { useState } from "react";
-import { Linking, Switch, View } from "react-native";
+import { Image } from "expo-image";
+import { useRouter } from "expo-router";
+import { Linking, Pressable, useColorScheme, View } from "react-native";
+import { useTheme } from "@/ui/theme";
 import { Button, Card, ErrorText, Field, Screen, Txt } from "@/ui/components";
 import { authErrorMessage } from "@/lib/errors";
 import { AUTH_CALLBACK_URL, supabase } from "@/lib/supabase";
@@ -11,15 +14,32 @@ const LEGAL_URL = "https://pitock-web.vercel.app/legal";
 function Consent({
   value, onChange, label,
 }: { value: boolean; onChange: (value: boolean) => void; label: string }) {
+  const t = useTheme();
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-      <Switch value={value} onValueChange={onChange} accessibilityLabel={label} />
-      <Txt style={{ flex: 1 }} onPress={() => onChange(!value)}>{label}</Txt>
-    </View>
+    <Pressable
+      accessibilityRole="checkbox" accessibilityState={{ checked: value }}
+      onPress={() => onChange(!value)}
+      style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}
+    >
+      <View
+        style={{
+          width: 18, height: 18, marginTop: 3, borderRadius: 4, borderWidth: 1,
+          borderColor: value ? t.brand : t.border, backgroundColor: value ? t.brand : "transparent",
+        }}
+      />
+      <Txt style={{ flex: 1 }}>
+        {label}{" "}
+        <Txt style={{ textDecorationLine: "underline" }} onPress={() => void Linking.openURL(LEGAL_URL)}>
+          Termini e privacy
+        </Txt>
+      </Txt>
+    </Pressable>
   );
 }
 
 export default function Register() {
+  const router = useRouter();
+  const scheme = useColorScheme();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [repeat, setRepeat] = useState("");
@@ -60,18 +80,25 @@ export default function Register() {
     );
   }
   return (
-    <Screen>
-      <Card title="Crea un account" hint="Registrati con email e password.">
+    <Screen top>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, marginTop: 48, marginBottom: 8 }}>
+        <Image
+          source={scheme === "dark" ? require("../../assets/logo-light.png") : require("../../assets/logo.png")}
+          style={{ width: 40, height: 40 }}
+        />
+        <Txt bold size={20}>Pitock</Txt>
+      </View>
+      <Card title="Crea un account" hint="Registrati per iniziare a raccogliere i tuoi scontrini.">
         <Field
           label="Email" value={email} onChangeText={setEmail} keyboardType="email-address"
           autoCapitalize="none" autoCorrect={false} autoComplete="email"
         />
         <Field
-          label="Password (almeno 8 caratteri)" value={password} onChangeText={setPassword}
+          label="Password" value={password} onChangeText={setPassword}
           secureTextEntry autoCapitalize="none" autoComplete="new-password"
         />
         <Field
-          label="Ripeti la password" value={repeat} onChangeText={setRepeat} secureTextEntry
+          label="Conferma password" value={repeat} onChangeText={setRepeat} secureTextEntry
           autoCapitalize="none" autoComplete="new-password"
         />
         <Consent
@@ -82,12 +109,14 @@ export default function Register() {
           value={health} onChange={setHealth}
           label="Acconsento al trattamento dei dati sanitari eventualmente presenti negli scontrini (es. farmacia), letti da un modello di IA."
         />
-        <Button
-          kind="secondary" title="Leggi termini e privacy"
-          onPress={() => void Linking.openURL(LEGAL_URL)}
-        />
         <ErrorText error={error} />
         <Button title="Registrati" busy={busy} onPress={() => void submit()} />
+        <Txt style={{ textAlign: "center" }}>
+          Hai già un account?{" "}
+          <Txt style={{ textDecorationLine: "underline" }} onPress={() => router.replace("/login")}>
+            Accedi
+          </Txt>
+        </Txt>
       </Card>
     </Screen>
   );

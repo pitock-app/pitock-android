@@ -2,10 +2,12 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { FlatList, Pressable, RefreshControl, View } from "react-native";
+import { FlatList, Pressable, RefreshControl, TextInput, View } from "react-native";
 import {
-  Badge, Button, Card, Choice, DateField, EmptyState, ErrorCard, Field, Loading, PageHeader, Row, Txt,
+  Badge, Button, DateField, EmptyState, ErrorCard, Loading, PageHeader, Row, Txt,
 } from "@/ui/components";
+import { SelectField } from "@/ui/dash";
+import { resolvePeriod, type DateRange } from "@/lib/shared/period";
 import { Icon } from "@/ui/icons";
 import { useTheme } from "@/ui/theme";
 import { api, type Schemas } from "@/lib/api";
@@ -23,6 +25,14 @@ type Filters = {
 };
 const SOURCE_ICON = { camera: "camera", file: "file", manual: "pencil" } as const;
 const NO_FILTERS: Filters = { from: "", to: "", status: null, category: null, source: null };
+const PERIODS = [
+  { value: "this-month", label: "Questo mese" },
+  { value: "last-month", label: "Mese scorso" },
+  { value: "last-12-months", label: "Ultimi 12 mesi" },
+  { value: "this-year", label: "Quest'anno" },
+  { value: "custom", label: "Personalizzato" },
+] as const;
+type Preset = (typeof PERIODS)[number]["value"];
 
 export default function Receipts() {
   const t = useTheme();
@@ -30,9 +40,16 @@ export default function Receipts() {
   const [search, setSearch] = useState("");
   const [q, setQ] = useState("");
   const [filters, setFilters] = useState(NO_FILTERS);
-  const [open, setOpen] = useState(false);
+  const [preset, setPreset] = useState<Preset | null>(null);
   const active = Object.values(filters).filter(Boolean).length;
   const change = (patch: Partial<Filters>) => setFilters((old) => ({ ...old, ...patch }));
+  const choosePreset = (value: string | null) => {
+    const next = value as Preset | null;
+    setPreset(next);
+    if (next === "custom") return;
+    const range: DateRange = next ? resolvePeriod(next) : {};
+    change({ from: range.from ?? "", to: range.to ?? "" });
+  };
 
   useEffect(() => {
     const timer = setTimeout(() => setQ(search.trim()), 400);
@@ -86,46 +103,69 @@ export default function Receipts() {
       ListHeaderComponent={
         <View style={{ gap: 10 }}>
           <PageHeader title="Scontrini" description="Tutti i tuoi scontrini." />
-          <Field
-            label="Cerca esercente" placeholder="Es. Esselunga" value={search} onChangeText={setSearch}
-            maxLength={100}
-          />
-          <Button
-            kind="secondary"
-            title={`${open ? "Chiudi" : "Apri"} i filtri${active ? ` (${active})` : ""}`}
-            onPress={() => setOpen(!open)}
-          />
-          {open ? (
-            <Card>
-              <Row>
-                <DateField
-                  label="Dal" value={filters.from} clearable
-                  onChange={(from) => change({ from })}
-                />
-                <DateField
-                  label="Al" value={filters.to} clearable onChange={(to) => change({ to })}
-                />
-              </Row>
-              <Choice
-                label="Stato" none="Tutti" value={filters.status} labels={STATUS_LABEL}
-                options={["pending_upload", "uploaded", "processing", "extracted", "failed"]}
-                onChange={(status) => change({ status })}
+          <View style={{ gap: 6 }}>
+            <Txt size={14} bold>Cerca esercente</Txt>
+            <View
+              style={{
+                minHeight: 48, borderRadius: 10, borderWidth: 1, borderColor: t.input, backgroundColor: t.card,
+                flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14,
+              }}
+            >
+              <Icon name="search" size={18} color={t.muted} />
+              <TextInput
+                accessibilityLabel="Cerca esercente" placeholder="Es. Esselunga" placeholderTextColor={t.muted}
+                value={search} onChangeText={setSearch} maxLength={100}
+                style={{ flex: 1, color: t.text, fontSize: 16, paddingVertical: 10 }}
               />
-              <Choice
-                label="Categoria" none="Tutte" options={CATEGORIES} value={filters.category}
-                onChange={(category) => change({ category })}
+            </View>
+          </View>
+          <Row>
+            <View style={{ flex: 1 }}>
+              <SelectField
+                label="Periodo" allLabel="Tutto" value={preset} options={[...PERIODS]}
+                onChange={choosePreset}
               />
-              <Choice
-                label="Sorgente" none="Tutte" options={["camera", "file", "manual"]}
-                labels={SOURCE_LABEL} value={filters.source}
-                onChange={(source) => change({ source })}
+            </View>
+            <View style={{ flex: 1 }}>
+              <SelectField
+                label="Categoria" allLabel="Tutte" value={filters.category}
+                options={CATEGORIES.map((c) => ({ value: c, label: capitalize(c) }))}
+                onChange={(category) => change({ category: category as Filters["category"] })}
               />
-              {active ? (
-                <Button
-                  kind="secondary" title="Togli i filtri" onPress={() => setFilters(NO_FILTERS)}
-                />
-              ) : null}
-            </Card>
+            </View>
+          </Row>
+          {preset === "custom" ? (
+            <Row>
+              <DateField label="Dal" value={filters.from} clearable onChange={(from) => change({ from })} />
+              <DateField label="Al" value={filters.to} clearable onChange={(to) => change({ to })} />
+            </Row>
+          ) : null}
+          <Row>
+            <View style={{ flex: 1 }}>
+              <SelectField
+                label="Stato" allLabel="Tutti" value={filters.status}
+                options={(["pending_upload", "uploaded", "processing", "extracted", "failed"] as const).map((v) => ({ value: v, label: STATUS_LABEL[v] }))}
+                onChange={(status) => change({ status: status as Filters["status"] })}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <SelectField
+                label="Sorgente" allLabel="Tutte" value={filters.source}
+                options={(["camera", "file", "manual"] as const).map((v) => ({ value: v, label: SOURCE_LABEL[v] }))}
+                onChange={(source) => change({ source: source as Filters["source"] })}
+              />
+            </View>
+          </Row>
+          {active ? (
+            <Button kind="secondary" title="Azzera filtri" onPress={() => { setFilters(NO_FILTERS); setPreset(null); }} />
+          ) : null}
+          {list.data ? (
+            <Txt size={14} tone="muted">
+              {(() => {
+                const n = list.data.pages.reduce((sum, p) => sum + p.items.length, 0);
+                return `${n}${list.hasNextPage ? "+" : ""} ${n === 1 ? "scontrino" : "scontrini"}`;
+              })()}
+            </Txt>
           ) : null}
         </View>
       }
@@ -185,7 +225,7 @@ export default function Receipts() {
           )}
           <View style={{ flex: 1, gap: 4 }}>
             <View style={{ flexDirection: "row", gap: 8 }}>
-              <Txt bold style={{ flex: 1 }} numberOfLines={1}>
+              <Txt style={{ flex: 1, fontWeight: "500" }} numberOfLines={1}>
                 {r.merchantName ?? "Esercente non indicato"}
               </Txt>
               <Txt bold>{r.total === null ? "—" : money(r.total, r.currency ?? "EUR")}</Txt>

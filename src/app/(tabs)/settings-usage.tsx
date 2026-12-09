@@ -1,7 +1,8 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Button, Card, Choice, DateField, ErrorCard, Line, Loading, Row, Screen, Txt } from "@/ui/components";
+import { Button, Card, Choice, DateField, ErrorCard, Line, Loading, Row, Txt } from "@/ui/components";
+import { SettingsShell } from "@/ui/settings-shell";
 import { Bars } from "@/ui/charts";
 import { api } from "@/lib/api";
 import { unwrap } from "@/lib/client";
@@ -37,7 +38,7 @@ export default function Usage() {
   });
 
   return (
-    <Screen onRefresh={() => Promise.all([usage.refetch(), calls.refetch()])}>
+    <SettingsShell active="usage" onRefresh={() => Promise.all([usage.refetch(), calls.refetch()])}>
       <Card title="Periodo">
         <Row>
           <DateField label="Dal" value={from} onChange={setFrom} />
@@ -127,6 +128,6 @@ export default function Usage() {
           />
         ) : null}
       </Card>
-    </Screen>
+    </SettingsShell>
   );
 }

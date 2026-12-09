@@ -43,7 +43,7 @@ export const dayKey = (date: string | Date): string =>
 export const formatDate = (iso: string | null | undefined): string =>
   iso
     ? new Intl.DateTimeFormat("it-IT", {
-        timeZone: ZONE, day: "2-digit", month: "short", year: "numeric",
+        timeZone: ZONE, day: "numeric", month: "short", year: "numeric",
       }).format(new Date(iso))
     : "Senza data";
 
