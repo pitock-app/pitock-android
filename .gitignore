@@ -1,0 +1,20 @@
+node_modules/
+.expo/
+dist/
+/android/
+expo-env.d.ts
+*.tsbuildinfo
+
+# Configurazione locale e firma
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks
+*.apk
+*.aab
+local.properties
+
+.claude/
+CLAUDE.md
+AGENTS.md

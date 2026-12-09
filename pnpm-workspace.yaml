@@ -1,0 +1,2 @@
+# Layout piatto: i moduli nativi e Gradle cercano i pacchetti in node_modules.
+nodeLinker: hoisted
