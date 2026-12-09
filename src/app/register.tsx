@@ -1,7 +1,23 @@
 import { useState } from "react";
+import { Linking, Switch, View } from "react-native";
 import { Button, Card, ErrorText, Field, Screen, Txt } from "@/ui/components";
 import { authErrorMessage } from "@/lib/errors";
 import { AUTH_CALLBACK_URL, supabase } from "@/lib/supabase";
+
+/** Deve coincidere con la versione della pagina /legal del sito. */
+const LEGAL_VERSION = "2026-12";
+const LEGAL_URL = "https://pitock-web.vercel.app/legal";
+
+function Consent({
+  value, onChange, label,
+}: { value: boolean; onChange: (value: boolean) => void; label: string }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+      <Switch value={value} onValueChange={onChange} accessibilityLabel={label} />
+      <Txt style={{ flex: 1 }} onPress={() => onChange(!value)}>{label}</Txt>
+    </View>
+  );
+}
 
 export default function Register() {
   const [email, setEmail] = useState("");
@@ -10,17 +26,24 @@ export default function Register() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  const [terms, setTerms] = useState(false);
+  const [health, setHealth] = useState(false);
 
   const submit = async () => {
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError("Email non valida.");
     if (password.length < 8) return setError("Usa una password di almeno 8 caratteri.");
     if (password !== repeat) return setError("Le password non coincidono.");
+    if (!terms || !health) return setError("Per usare Pitock servono entrambi i consensi.");
     setBusy(true);
     setError("");
     const res = await supabase.auth.signUp({
       email: email.trim(),
       password,
-      options: { emailRedirectTo: AUTH_CALLBACK_URL },
+      options: {
+        emailRedirectTo: AUTH_CALLBACK_URL,
+        // Prova del consenso (art. 7 GDPR), come sul web: testo accettato e momento.
+        data: { consent_at: new Date().toISOString(), consent_version: LEGAL_VERSION },
+      },
     });
     setBusy(false);
     if (res.error) setError(authErrorMessage(res.error));
@@ -50,6 +73,18 @@ export default function Register() {
         <Field
           label="Ripeti la password" value={repeat} onChangeText={setRepeat} secureTextEntry
           autoCapitalize="none" autoComplete="new-password"
+        />
+        <Consent
+          value={terms} onChange={setTerms}
+          label="Accetto i termini di servizio e ho letto l'informativa privacy."
+        />
+        <Consent
+          value={health} onChange={setHealth}
+          label="Acconsento al trattamento dei dati sanitari eventualmente presenti negli scontrini (es. farmacia), letti da un modello di IA."
+        />
+        <Button
+          kind="secondary" title="Leggi termini e privacy"
+          onPress={() => void Linking.openURL(LEGAL_URL)}
         />
         <ErrorText error={error} />
         <Button title="Registrati" busy={busy} onPress={() => void submit()} />
