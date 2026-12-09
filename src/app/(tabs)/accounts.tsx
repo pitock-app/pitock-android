@@ -19,6 +19,7 @@ import {
 import { unwrap } from "@/lib/client";
 import { ApiError, errorMessage } from "@/lib/errors";
 import { capitalize, formatDate, money } from "@/lib/format";
+import { clearShared, useShared } from "@/lib/share-intent";
 
 /** Il corpo JSON passa da Vercel (max 4,5 MB): 3 MB di file diventano 4 MB in base64. */
 const MAX_FILE_BYTES = 3 * 1024 * 1024;
@@ -36,12 +37,19 @@ export default function Accounts() {
     queryKey: ["bankAccounts"],
     queryFn: ({ signal }) => unwrap(api.GET("/v1/bank-accounts", { signal })),
   });
+  const shared = useShared("statement");
   return (
     <Screen onRefresh={() => accounts.refetch()}>
       <PageHeader
         title="Riconciliazione"
         description="Movimenti dei tuoi conti confrontati con gli scontrini, senza contare due volte la stessa spesa."
       />
+      {shared ? (
+        <Card title="Estratto condiviso" hint="Tocca «Importa qui» sul conto giusto, o aggiungi prima il conto.">
+          {shared.map((f) => <Txt key={f.uri}>{f.name ?? "File"}</Txt>)}
+          <Button kind="secondary" title="Annulla" onPress={clearShared} />
+        </Card>
+      ) : null}
       <Card
         title="Conti"
         hint="Aggiungi ogni conto, carta o app di pagamento e carica i movimenti esportati. Puoi ricaricare un export sovrapposto: i movimenti già presenti non si duplicano."
@@ -139,14 +147,22 @@ function Account({ account }: { account: Schemas["BankAccount"] }) {
   const t = useTheme();
   const refresh = useRefresh();
   const [notes, setNotes] = useState<string[]>([]);
+  const shared = useShared("statement");
   const upload = useMutation({
     mutationFn: async () => {
-      const picked = await DocumentPicker.getDocumentAsync({
-        type: TYPES, multiple: true, copyToCacheDirectory: true,
-      });
-      if (picked.canceled) return;
+      let assets: { uri: string; name: string; size?: number | null }[];
+      if (shared) {
+        assets = shared.map((f) => ({ uri: f.uri, name: f.name ?? "estratto", size: f.size }));
+        clearShared();
+      } else {
+        const picked = await DocumentPicker.getDocumentAsync({
+          type: TYPES, multiple: true, copyToCacheDirectory: true,
+        });
+        if (picked.canceled) return;
+        assets = picked.assets;
+      }
       const out: string[] = [];
-      for (const asset of picked.assets) {
+      for (const asset of assets) {
         try {
           const file = new File(asset.uri);
           if ((asset.size ?? file.size ?? 0) > MAX_FILE_BYTES) {
@@ -209,7 +225,7 @@ function Account({ account }: { account: Schemas["BankAccount"] }) {
           }}
         >
           {upload.isPending ? <ActivityIndicator color={t.text} /> : <Icon name="upload" size={16} color={t.text} />}
-          <Txt>{upload.isPending ? "Lettura…" : "Carica estratto"}</Txt>
+          <Txt>{upload.isPending ? "Lettura…" : shared ? "Importa qui" : "Carica estratto"}</Txt>
         </Pressable>
         <Pressable
           accessibilityRole="button" accessibilityLabel={`Elimina ${account.name}`} onPress={confirmRemove}

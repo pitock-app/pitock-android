@@ -43,8 +43,8 @@
       [
         "expo-share-intent",
         {
-          "androidIntentFilters": ["image/*", "application/pdf"],
-          "androidMultiIntentFilters": ["image/*", "application/pdf"],
+          "androidIntentFilters": ["image/*", "application/pdf", "text/csv", "text/comma-separated-values", "text/markdown", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.oasis.opendocument.spreadsheet"],
+          "androidMultiIntentFilters": ["image/*", "application/pdf", "text/csv", "text/comma-separated-values", "text/markdown", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.oasis.opendocument.spreadsheet"],
           "disableIOS": true
         }
       ]

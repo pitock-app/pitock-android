@@ -8,6 +8,7 @@ import {
 } from "@/ui/components";
 import { Icon, type IconName } from "@/ui/icons";
 import { useTheme } from "@/ui/theme";
+import { clearShared, useShared } from "@/lib/share-intent";
 import { uploadQueue, useUploadQueue } from "@/lib/upload-queue";
 
 const STATUS = {
@@ -72,6 +73,7 @@ export default function Add() {
   const [parts, setParts] = useState<string[]>([]);
   const [error, setError] = useState<unknown>(null);
   const [denied, setDenied] = useState(false);
+  const shared = useShared("receipt");
 
   const addParts = (result: ImagePicker.ImagePickerResult) => {
     if (!result.canceled) setParts((old) => [...old, ...result.assets.map((a) => a.uri)]);
@@ -125,6 +127,11 @@ export default function Add() {
       );
     });
 
+  const uploadShared = () => {
+    uploadQueue.add(shared!.map((f) => ({ uris: [f.uri], name: f.name, source: "file" as const })));
+    clearShared();
+  };
+
   const uploadParts = () => {
     uploadQueue.add([{ uris: parts, source: "camera" }]);
     setParts([]);
@@ -136,6 +143,13 @@ export default function Add() {
         title="Aggiungi scontrino"
         description="Foto, file o inserimento manuale. I dati vengono letti da un modello di IA e possono contenere errori: controllali."
       />
+      {shared ? (
+        <Card title="File condivisi" hint="Ogni file è uno scontrino.">
+          {shared.map((f) => <Txt key={f.uri}>{f.name ?? "File"}</Txt>)}
+          <Button kind="brand" title="Carica" onPress={uploadShared} />
+          <Button kind="secondary" title="Annulla" onPress={clearShared} />
+        </Card>
+      ) : null}
       <Modes value={mode} onChange={setMode} />
       {mode === "camera" ? (
         <View style={{ alignItems: "center", gap: 12, paddingVertical: 12 }}>
