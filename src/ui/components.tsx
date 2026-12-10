@@ -269,8 +269,8 @@ export function Screen({
             <View
               style={{
                 gap: 32, alignItems: "center", justifyContent: "center", paddingTop: 40,
-                // stessa quota sotto: il centro cade a metà schermo, come il viewport web senza barra di stato
-                paddingBottom: 40 + statusBar,
+                // centro tra barra di stato e barra di navigazione, come il viewport web
+                paddingBottom: 40 + insets.bottom,
                 paddingLeft: padding.paddingLeft, paddingRight: padding.paddingRight,
                 // dvh della TWA edge-to-edge in basso: lo schermo senza la sola barra di stato
                 minHeight: frame.height - statusBar,

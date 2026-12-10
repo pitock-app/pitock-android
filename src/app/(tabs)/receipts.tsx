@@ -6,7 +6,6 @@ import { Pressable, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { api, type Schemas } from "@/lib/api";
 import { unwrap } from "@/lib/client";
-import { config } from "@/lib/config";
 import { categories, receiptSources, receiptStatuses } from "@/lib/shared/enums";
 import { formatCurrency, formatDate } from "@/lib/shared/format";
 import { resolvePeriod, type PeriodPreset } from "@/lib/shared/period";
@@ -15,6 +14,7 @@ import {
   Button, DateField, EmptyState, ErrorState, Field, Input, PageHeader, Row, Screen, Select, Skeleton,
   Spinner, Txt,
 } from "@/ui/components";
+import { safeFileUrl } from "@/ui/file-url";
 import { Icon } from "@/ui/icons";
 import { CATEGORY_LABEL, RECEIPT_SOURCE_LABEL, RECEIPT_STATUS_LABEL } from "@/ui/labels";
 import { TRANSITION } from "@/ui/motion";
@@ -45,17 +45,6 @@ type Filters = {
   source: string;
 };
 const NO_FILTERS: Filters = { period: "all", from: "", to: "", category: "", status: "", source: "" };
-
-/** safeFileUrl della web: solo URL firmati del bucket `receipts` del nostro Supabase. */
-function safeFileUrl(url: string | null | undefined) {
-  try {
-    const u = new URL(url ?? "");
-    const ok = u.origin === new URL(config.supabaseUrl).origin && u.pathname.startsWith("/storage/v1/object/sign/receipts/") && !u.username && !u.password;
-    return ok ? u.toString() : undefined;
-  } catch {
-    return undefined;
-  }
-}
 
 /** ReceiptThumbnail: 48 r10 con bordo, miniatura o icona della sorgente. */
 function Thumbnail({ item }: { item: Item }) {
