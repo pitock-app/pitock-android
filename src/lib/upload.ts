@@ -52,8 +52,15 @@ async function prepare(uris: string[]): Promise<{ bytes: Uint8Array; mimeType: M
   return { bytes, mimeType };
 }
 
+export interface UploadHooks {
+  /** Scontrino creato sul server, prima di caricare il file. */
+  onTarget?(target: { receiptId: string; sizeBytes: number }): void;
+  /** Avanzamento dell'upload, 0–1. */
+  onProgress?(progress: number): void;
+}
+
 /** Carica un file e avvia l'estrazione. Restituisce l'id dello scontrino. */
-export async function uploadReceipt(picked: PickedFile): Promise<string> {
+export async function uploadReceipt(picked: PickedFile, hooks: UploadHooks = {}): Promise<string> {
   const { bytes, mimeType } = await prepare(picked.uris);
   if (bytes.length > MAX_UPLOAD_BYTES) throw new ApiError("FILE_TOO_LARGE", 413, "File troppo grande");
 
@@ -72,10 +79,14 @@ export async function uploadReceipt(picked: PickedFile): Promise<string> {
       },
     }),
   );
+  hooks.onTarget?.({ receiptId: target.receiptId, sizeBytes: bytes.length });
+  // shortcut: uploadToSignedUrl non dà l'avanzamento, quindi solo 0 e 1; per una barra vera serve un PUT con XHR.
+  hooks.onProgress?.(0);
   const { error } = await supabase.storage
     .from("receipts")
     .uploadToSignedUrl(target.path, target.token, body, { contentType: mimeType });
   if (error) throw new ApiError("UPLOAD_MISSING", 0, error.message);
+  hooks.onProgress?.(1);
 
   await unwrap(
     api.POST("/v1/receipts/{id}/complete", { params: { path: { id: target.receiptId } } }),

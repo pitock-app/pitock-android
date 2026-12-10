@@ -6,7 +6,7 @@ set -e
 WEB="$(cd "$(dirname "$0")/../../pitock-web/src" && pwd)"
 OUT="$(cd "$(dirname "$0")/../src/lib/shared" && pwd)"
 D=features/dashboard/lib
-for f in lib/format.ts lib/period.ts lib/api/enums.ts features/settings/lib/usage-period.ts \
+for f in lib/format.ts lib/period.ts lib/extraction.ts lib/api/enums.ts features/settings/lib/usage-period.ts \
   $D/forecast.ts $D/view.ts $D/insights.ts $D/products.ts $D/product-insights.ts $D/product-text.ts \
   $D/avoidability.ts $D/dashboard-period.ts $D/dataset.ts $D/bank-facts.ts; do
   { echo "// @ts-nocheck"; echo "// COPIA di pitock-web/src/$f — generata da scripts/sync-web-lib.sh, non modificare."
