@@ -82,7 +82,7 @@ function Kpis({ totals }: { totals: Totals }) {
 // ---------------------------------------------------------------- grafico
 
 const CHART_H = 256;
-const LEGEND_H = 24;
+const LEGEND_H = 18;
 const MARGIN = { top: 8, right: 8 };
 const Y_WIDTH = 44;
 const MAX_BAR = 28;
@@ -105,7 +105,7 @@ function TokenChart({ data }: { data: { day: string; input: number; output: numb
   const cx = (i: number) => plot.x + band * i + band / 2;
 
   // minTickGap 16, interval "preserveEnd": si parte dall'ultimo giorno e si va indietro.
-  const labelW = Math.max(...data.map((d) => formatShortDay(d.day).length), 1) * 6.4;
+  const labelW = Math.max(...data.map((d) => formatShortDay(d.day).length), 1) * 5.5;
   const step = band ? Math.max(1, Math.ceil((labelW + 16) / band)) : 1;
   const labels = data
     .map((d, i) => ({ x: cx(i), label: formatShortDay(d.day), i }))
@@ -157,8 +157,8 @@ function TokenChart({ data }: { data: { day: string; input: number; output: numb
       <View style={{ height: LEGEND_H, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 10 }}>
         {([["Token in input", inputColor], ["Token in output", outputColor]] as const).map(([name, color]) => (
           <View key={name} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-            <View style={{ width: 14, height: 14, backgroundColor: color }} />
-            <Txt size={12} style={{ lineHeight: 18 }}>{name}</Txt>
+            <View style={{ width: 14, height: 10.5, backgroundColor: color }} />
+            <Txt size={12} style={{ lineHeight: 18, color }}>{name}</Txt>
           </View>
         ))}
       </View>
@@ -339,7 +339,7 @@ function RecentCalls({ calls }: { calls: ReturnType<typeof useUsageCalls> }) {
 
 function useUsageCalls() {
   return useInfiniteQuery({
-    queryKey: ["usage-calls"],
+    queryKey: ["usage", "calls"],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) =>
       unwrap(api.GET("/v1/usage/calls", { params: { query: { limit: 20, ...(pageParam ? { cursor: pageParam } : {}) } }, signal })),

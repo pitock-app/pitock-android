@@ -60,7 +60,7 @@ function DeleteAccount() {
         description="Tutti i tuoi dati vengono cancellati e non si possono recuperare. Per confermare scrivi ELIMINA."
       >
         <Field
-          label="Scrivi ELIMINA per confermare" value={confirm} autoComplete="off" autoCapitalize="characters"
+          label="Scrivi ELIMINA per confermare" autoFocus value={confirm} autoComplete="off" autoCapitalize="characters"
           spellCheck={false} autoCorrect={false} error={mismatch ? "Scrivi ELIMINA in maiuscolo per confermare." : undefined}
           onChangeText={(v) => { setConfirm(v); setMismatch(false); }} onSubmitEditing={() => void submit()}
         />
@@ -105,8 +105,9 @@ export default function Account() {
           </View>
           <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12, borderTopWidth: 1, borderTopColor: t.border, paddingTop: 16 }}>
             <Button
-              variant="outline" icon="download" busy={exporting} style={{ height: 44 }}
+              variant="outline" icon="download" style={{ height: 44 }}
               onPress={() => {
+                if (exporting) return;
                 setExporting(true);
                 exportData().catch((e) => toast.error(errorMessage(e))).finally(() => setExporting(false));
               }}

@@ -111,11 +111,13 @@ function validateApiKey(value: string): string | undefined {
 }
 
 function DeleteKey({ provider, onDone }: { provider: Provider; onDone: () => Promise<unknown> }) {
+  const client = useQueryClient();
   const t = useTheme();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const remove = useMutation({
     mutationFn: () => unwrap(api.DELETE("/v1/settings/ai/keys/{provider}", { params: { path: { provider } } })),
+    onSuccess: () => client.removeQueries({ queryKey: ["models", provider] }),
   });
   const confirm = async () => {
     setError(null);
@@ -149,6 +151,7 @@ function DeleteKey({ provider, onDone }: { provider: Provider; onDone: () => Pro
 }
 
 function ApiKeyForm({ provider, onCancel, onSaved }: { provider: Provider; onCancel?: () => void; onSaved: () => Promise<unknown> }) {
+  const client = useQueryClient();
   const [value, setValue] = useState("");
   const [visible, setVisible] = useState(false);
   const [error, setError] = useState<string | undefined>();
@@ -164,6 +167,7 @@ function ApiKeyForm({ provider, onCancel, onSaved }: { provider: Provider; onCan
       await unwrap(api.PUT("/v1/settings/ai/keys/{provider}", { params: { path: { provider } }, body: { apiKey } }));
       setValue("");
       setVisible(false);
+      void client.invalidateQueries({ queryKey: ["models", provider] });
       toast.success("Chiave verificata e salvata.");
       await onSaved();
     } catch (err) {
@@ -245,6 +249,7 @@ function ModelCombobox({
   const t = useTheme();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
   const options = useMemo(() => {
     const needle = query.trim().toLowerCase();
     const found = needle ? models.filter((m) => m.id.toLowerCase().includes(needle) || m.label.toLowerCase().includes(needle)) : models;
@@ -263,8 +268,8 @@ function ModelCombobox({
           <Input
             {...control} height={44} value={open ? query : selectedText} inputStyle={{ paddingRight: 40 }}
             placeholder={open && selectedText ? selectedText : "Cerca un modello"} autoComplete="off" autoCorrect={false} spellCheck={false}
-            onFocus={() => { setOpen(true); setQuery(""); }} onBlur={close}
-            onChangeText={(v) => { setQuery(v); setOpen(true); }}
+            onFocus={() => { setOpen(true); setQuery(""); setActive(Math.max(0, models.findIndex((m) => m.id === selected?.id))); }} onBlur={close}
+            onChangeText={(v) => { setQuery(v); setActive(0); setOpen(true); }}
           />
           <View pointerEvents="none" style={{ position: "absolute", right: 12, top: 14 }}>
             <Icon name="chevrons-up-down" size={16} color={t.mutedForeground} />
@@ -278,7 +283,7 @@ function ModelCombobox({
             >
               <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" overScrollMode="never">
                 {options.length === 1 ? <Txt size="sm" tone="muted" style={{ paddingHorizontal: 12, paddingVertical: 8 }}>Nessun modello trovato.</Txt> : null}
-                {options.map((o) => {
+                {options.map((o, index) => {
                   const on = o.model !== undefined && o.id === selected?.id;
                   return (
                     <Pressable
@@ -287,7 +292,7 @@ function ModelCombobox({
                       style={({ pressed }) => [
                         {
                           minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 8,
-                          borderRadius: tokens.radius.md, backgroundColor: pressed ? t.accent : "transparent",
+                          borderRadius: tokens.radius.md, backgroundColor: pressed || index === active ? t.accent : "transparent",
                         },
                         o.model ? null : { borderTopWidth: 1, borderTopColor: t.border },
                       ]}
@@ -383,7 +388,7 @@ function ModelPicker({
   ].filter((w): w is string => Boolean(w));
   const amber = t.scheme === "dark" ? tokens.palette.amber400 : tokens.palette.amber700;
   return (
-    <View style={{ gap: 8 }}>
+    <View style={{ gap: 8, zIndex: 20 }}>
       {isCustom ? (
         <>
           <CustomModelInput value={value} onChange={onChange} error={error} />
@@ -459,12 +464,14 @@ function TestConfig({ provider, model }: { provider: Provider; model: string | n
         {test.isPending ? "Prova in corso…" : "Prova configurazione"}
       </Button>
       {!ready ? <Txt size="xs" tone="muted">Salva una chiave e scegli un modello per provare la configurazione.</Txt> : null}
-      {outcome ? (
-        <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
-          <View style={{ marginTop: 2 }}><Icon name={outcome.ok ? "circle-check" : "circle-x"} size={16} color={color} /></View>
-          <Txt size="sm" style={{ flex: 1, color }}>{outcome.text}</Txt>
-        </View>
-      ) : null}
+      <View accessibilityLiveRegion="polite">
+        {outcome ? (
+          <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
+            <View style={{ marginTop: 2 }}><Icon name={outcome.ok ? "circle-check" : "circle-x"} size={16} color={color} /></View>
+            <Txt size="sm" style={{ flex: 1, color }}>{outcome.text}</Txt>
+          </View>
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -508,7 +515,7 @@ function AiSettingsForm({ settings }: { settings: AiSettings }) {
 
   return (
     <View style={{ gap: 24 }}>
-      <View style={{ gap: 24 }}>
+      <View style={{ gap: 24, zIndex: 20 }}>
         <ModeSwitch value={draft.mode} onChange={(mode) => change({ mode })} />
         {draft.mode === "platform" ? (
           <QuotaBar quota={settings.platformQuota} />
