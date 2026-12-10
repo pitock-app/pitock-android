@@ -44,7 +44,7 @@ Dettaglio riga per riga (differenze, causa file:riga, correzione esatta): `docs/
 | dashboard | src/app/(tabs)/index.tsx, src/ui/dash.tsx, charts.tsx | 16 / 12 / 3 | Select, DateField, BarList, ChartTooltip, DataTable, AnimatedNumber; calcoli web in src/lib/shared (dati) | in corso (ondata 1) |
 | chat | src/ui/chat-panel.tsx | 5 / 3 / 0 | Input multiline, DataTable | aperto |
 | receipts | src/app/(tabs)/receipts.tsx | 7 / 5 / 1 | Select, DateField, StatusBadge/SourceBadge | merged, attesa verifica visiva |
-| receipt-detail (+ edit inline) | src/app/(tabs)/receipt/[id].tsx, edit.tsx, src/ui/receipt-form.tsx | 15 / 5 / 0 | Select, Field, DateField datetime, Dialog; validazione (dati?) | in corso (ondata 1) |
+| receipt-detail (+ edit inline) | src/app/(tabs)/receipt/[id].tsx, edit.tsx, src/ui/receipt-form.tsx | 15 / 5 / 0 | Select, Field, DateField datetime, Dialog; validazione (dati?) | merged, attesa verifica visiva |
 | reconciliation | src/app/(tabs)/accounts.tsx, src/ui/flow.tsx | 6 / 4 / 0 | Select, DateField, toast description, DataTable/details | aperto |
 | add (foto, file, coda) | src/app/(tabs)/add.tsx | 6 / 0 / 0 | Tabs, Progress; stati coda in src/lib/upload-queue.ts (dati) | aperto |
 | add-manuale | add.tsx (inline), manual.tsx → redirect | 5 / 0 / 0 | receipt-form condiviso col dettaglio; validazione (dati?) | aperto |
@@ -60,3 +60,5 @@ Screen variante auth; Card titolo/descrizione ReactNode + Section con border; Fi
 | Schermata | Differenza | Causa | Priorità |
 |---|---|---|---|
 | login, register | nessun focus sul primo campo non valido dopo submit | Field non inoltra la ref (components.tsx) | bassa |
+| receipt-detail, add-manuale | errore solo su Categoria, Metodo o Data e ora non sposta il focus | Select e DateField non ricevono focus | bassa |
+| receipt-detail | refetch ogni 8 min per rinnovare l'URL firmato rimonta il viewer (zoom torna a 1); la web non lo fa | [id].tsx | bassa |
