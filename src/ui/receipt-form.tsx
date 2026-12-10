@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { View } from "react-native";
 import { Button, Callout, DateField, Field, Select, Txt } from "./components";
 import { Icon as LucideIcon } from "./icons";
@@ -49,7 +49,7 @@ export function ReceiptFormView({
   initial, onSave, mode = "manual", submitLabel, savedMessage, autoFocus,
 }: {
   initial: ReceiptForm;
-  onSave: (form: ReceiptForm, input: S["ManualReceiptInput"]) => Promise<void>;
+  onSave: (form: ReceiptForm, input: S["ManualReceiptInput"]) => Promise<ReceiptForm | void>;
   /** "edit": "Salva modifiche" / "Modifiche salvate."; "manual": "Salva scontrino" / "Scontrino salvato.". */
   mode?: "edit" | "manual";
   submitLabel?: string;
@@ -67,6 +67,9 @@ export function ReceiptFormView({
   const setItem = (index: number, patch: Partial<ItemForm>) =>
     setForm((old) => ({ ...old, items: old.items.map((item, i) => (i === index ? { ...item, ...patch } : item)) }));
 
+  const refs = useRef<Record<string, { focus(): void } | null>>({});
+  // React 19: ref come prop, passa da Field a Input fino al TextInput.
+  const reg = (key: string) => ({ ref: (el: { focus(): void } | null) => { refs.current[key] = el; } }) as object;
   const validation = validateManualForm(form);
   const errors = submitted && !validation.ok ? validation.errors : {};
   const mismatch = formItemsMismatch(form);
@@ -79,11 +82,22 @@ export function ReceiptFormView({
 
   const save = async () => {
     setSubmitted(true);
-    if (!validation.ok) return;
+    if (!validation.ok) {
+      // Come react-hook-form: focus sul primo campo con errore (Select e DateField non hanno focus).
+      const order = ["merchantName", "purchasedAt", "total", "currency", "category", "paymentMethod", "merchantVat", "taxTotal", "notes"];
+      const rows = form.items.flatMap((_, i) => ["description", "quantity", "unitPrice", "amount", "vatRate"].map((f) => `items.${i}.${f}`));
+      const first = [...order, ...rows].find((k) => validation.errors[k] && refs.current[k]);
+      if (first) refs.current[first]?.focus();
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      await onSave(form, validation.input);
+      const next = await onSave(form, validation.input);
+      if (next) {
+        setForm(next);
+        setSubmitted(false);
+      }
       toast.success(savedMessage ?? (edit ? "Modifiche salvate." : "Scontrino salvato."));
     } catch (err) {
       setError(errorMessage(err));
@@ -99,7 +113,7 @@ export function ReceiptFormView({
     <View style={{ gap: 24 }}>
       <View style={{ gap: 16 }}>
         <Field
-          label="Esercente" value={form.merchantName} error={errors.merchantName} autoFocus={autoFocus}
+          {...reg("merchantName")} label="Esercente" value={form.merchantName} error={errors.merchantName} autoFocus={autoFocus}
           autoComplete="organization" onChangeText={(merchantName) => set({ merchantName })}
         />
         <DateField
@@ -141,15 +155,15 @@ export function ReceiptFormView({
           )}
         </Field>
         <Field
-          label="Partita IVA" labelSuffix="facoltativo" value={form.merchantVat} error={errors.merchantVat}
+          {...reg("merchantVat")} label="Partita IVA" labelSuffix="facoltativo" value={form.merchantVat} error={errors.merchantVat}
           autoComplete="off" onChangeText={(merchantVat) => set({ merchantVat })}
         />
         <Field
-          label="IVA totale" labelSuffix="facoltativo" placeholder="0,00" value={form.taxTotal}
+          {...reg("taxTotal")} label="IVA totale" labelSuffix="facoltativo" placeholder="0,00" value={form.taxTotal}
           error={errors.taxTotal} {...decimal} onChangeText={(taxTotal) => set({ taxTotal })}
         />
         <Field
-          label="Note" labelSuffix="facoltativo" value={form.notes} error={errors.notes} multiline
+          {...reg("notes")} label="Note" labelSuffix="facoltativo" value={form.notes} error={errors.notes} multiline
           onChangeText={(notes) => set({ notes })}
         />
       </View>
@@ -168,7 +182,7 @@ export function ReceiptFormView({
               }}
             >
               <Field
-                label="Descrizione" value={item.description} error={errors[`${at}description`]}
+                {...reg(`${at}description`)} label="Descrizione" value={item.description} error={errors[`${at}description`]}
                 onChangeText={(description) => setItem(i, { description })}
               />
               <Field label="Categoria prodotto" error={errors[`${at}category`]}>
@@ -188,19 +202,19 @@ export function ReceiptFormView({
                 )}
               </Field>
               <Field
-                label="Quantità" value={item.quantity} error={errors[`${at}quantity`]} keyboardType="decimal-pad"
+                {...reg(`${at}quantity`)} label="Quantità" value={item.quantity} error={errors[`${at}quantity`]} keyboardType="decimal-pad"
                 onChangeText={(quantity) => setItem(i, { quantity })}
               />
               <Field
-                label="Prezzo unitario" value={item.unitPrice} error={errors[`${at}unitPrice`]} keyboardType="decimal-pad"
+                {...reg(`${at}unitPrice`)} label="Prezzo unitario" value={item.unitPrice} error={errors[`${at}unitPrice`]} keyboardType="decimal-pad"
                 onChangeText={(unitPrice) => setItem(i, { unitPrice })}
               />
               <Field
-                label="Importo" value={item.amount} error={errors[`${at}amount`]} keyboardType="decimal-pad"
+                {...reg(`${at}amount`)} label="Importo" value={item.amount} error={errors[`${at}amount`]} keyboardType="decimal-pad"
                 onChangeText={(amount) => setItem(i, { amount })}
               />
               <Field
-                label="Aliquota IVA %" value={item.vatRate} error={errors[`${at}vatRate`]} keyboardType="decimal-pad"
+                {...reg(`${at}vatRate`)} label="Aliquota IVA %" value={item.vatRate} error={errors[`${at}vatRate`]} keyboardType="decimal-pad"
                 onChangeText={(vatRate) => setItem(i, { vatRate })}
               />
               <Button
@@ -211,14 +225,12 @@ export function ReceiptFormView({
             </View>
           );
         })}
-        {form.items.length < 500 ? (
-          <Button
+        <Button
             variant="outline" icon="plus" style={{ height: 44, alignSelf: "flex-start" }}
             onPress={() => set({ items: [...form.items, emptyManualItem()] })}
           >
             Aggiungi riga
           </Button>
-        ) : null}
       </View>
 
       {mismatch ? (

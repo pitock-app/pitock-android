@@ -466,10 +466,11 @@ export default function ReceiptDetail() {
                 autoFocus={edit === "1"}
                 initial={editValues(e)}
                 onSave={async (form, input) => {
-                  await unwrap(
+                  const updated = await unwrap(
                     api.PATCH("/v1/extractions/{id}", { params: { path: { id: e.id } }, body: toPatch(form, input, e) }),
                   );
                   void client.invalidateQueries();
+                  return editValues(updated);
                 }}
               />
             </>
