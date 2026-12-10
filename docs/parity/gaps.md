@@ -37,13 +37,13 @@ Dettaglio riga per riga (differenze, causa file:riga, correzione esatta): `docs/
 
 | Schermata | Android | Gap alta / media / bassa | Dipende da | Esito |
 |---|---|---|---|---|
-| login | src/app/login.tsx | 5 / 4 / 0 | Screen auth, Field height/error; testi errore in src/lib/errors.ts (protetto) | in corso (ondata 1) |
-| register | src/app/register.tsx | 7 / 5 / 0 | Screen auth, Checkbox Chrome (stato selezionato da catturare) | in corso (ondata 1) |
-| auth callback | src/app/auth/callback.tsx | 0 / 0 / 1 | — | in corso (ondata 1) |
-| shell / user menu | src/app/(tabs)/_layout.tsx | 0 / 0 / 2 | hook GET /v1/me (dati) | in corso (ondata 1) |
+| login | src/app/login.tsx | 5 / 4 / 0 | Screen auth, Field height/error; testi errore in src/lib/errors.ts (protetto) | merged 70df5a3, attesa verifica visiva |
+| register | src/app/register.tsx | 7 / 5 / 0 | Screen auth, Checkbox Chrome (stato selezionato da catturare) | merged 70df5a3, attesa verifica visiva |
+| auth callback | src/app/auth/callback.tsx | 0 / 0 / 1 | — | merged 70df5a3, attesa verifica visiva |
+| shell / user menu | src/app/(tabs)/_layout.tsx | 0 / 0 / 2 | hook GET /v1/me (dati) | merged 70df5a3, attesa verifica visiva |
 | dashboard | src/app/(tabs)/index.tsx, src/ui/dash.tsx, charts.tsx | 16 / 12 / 3 | Select, DateField, BarList, ChartTooltip, DataTable, AnimatedNumber; calcoli web in src/lib/shared (dati) | in corso (ondata 1) |
 | chat | src/ui/chat-panel.tsx | 5 / 3 / 0 | Input multiline, DataTable | aperto |
-| receipts | src/app/(tabs)/receipts.tsx | 7 / 5 / 1 | Select, DateField, StatusBadge/SourceBadge | in corso (ondata 1) |
+| receipts | src/app/(tabs)/receipts.tsx | 7 / 5 / 1 | Select, DateField, StatusBadge/SourceBadge | merged, attesa verifica visiva |
 | receipt-detail (+ edit inline) | src/app/(tabs)/receipt/[id].tsx, edit.tsx, src/ui/receipt-form.tsx | 15 / 5 / 0 | Select, Field, DateField datetime, Dialog; validazione (dati?) | in corso (ondata 1) |
 | reconciliation | src/app/(tabs)/accounts.tsx, src/ui/flow.tsx | 6 / 4 / 0 | Select, DateField, toast description, DataTable/details | aperto |
 | add (foto, file, coda) | src/app/(tabs)/add.tsx | 6 / 0 / 0 | Tabs, Progress; stati coda in src/lib/upload-queue.ts (dati) | aperto |
@@ -55,3 +55,8 @@ Dettaglio riga per riga (differenze, causa file:riga, correzione esatta): `docs/
 
 ## Prerequisito fase 4: componenti base mancanti (design-system-architect)
 Screen variante auth; Card titolo/descrizione ReactNode + Section con border; Field (height, labelSuffix, hint, error); Select; DateField/datetime stile Chrome; Tabs pieni con icone; Checkbox/Radio Chrome; toast description+action; Progress + barra quota; DataTable + Details; BarList, ChartTooltip, assi comuni, AnimatedNumber; badge stato/sorgente ed etichette web in src/ui.
+
+## Gap residui dopo merge
+| Schermata | Differenza | Causa | Priorità |
+|---|---|---|---|
+| login, register | nessun focus sul primo campo non valido dopo submit | Field non inoltra la ref (components.tsx) | bassa |
