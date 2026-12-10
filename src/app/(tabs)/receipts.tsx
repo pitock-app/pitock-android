@@ -6,6 +6,7 @@ import { Pressable, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { api, type Schemas } from "@/lib/api";
 import { unwrap } from "@/lib/client";
+import { config } from "@/lib/config";
 import { categories, receiptSources, receiptStatuses } from "@/lib/shared/enums";
 import { formatCurrency, formatDate } from "@/lib/shared/format";
 import { resolvePeriod, type PeriodPreset } from "@/lib/shared/period";
@@ -45,21 +46,33 @@ type Filters = {
 };
 const NO_FILTERS: Filters = { period: "all", from: "", to: "", category: "", status: "", source: "" };
 
+/** safeFileUrl della web: solo URL firmati del bucket `receipts` del nostro Supabase. */
+function safeFileUrl(url: string | null | undefined) {
+  try {
+    const u = new URL(url ?? "");
+    const ok = u.origin === new URL(config.supabaseUrl).origin && u.pathname.startsWith("/storage/v1/object/sign/receipts/") && !u.username && !u.password;
+    return ok ? u.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** ReceiptThumbnail: 48 r10 con bordo, miniatura o icona della sorgente. */
 function Thumbnail({ item }: { item: Item }) {
   const t = useTheme();
   const [failed, setFailed] = useState(false);
+  const url = safeFileUrl(item.thumbnailUrl);
   return (
     <View
       style={{
         width: 48, height: 48, borderRadius: tokens.radius.lg, borderWidth: 1, borderColor: t.border,
-        backgroundColor: t.muted, alignItems: "center", justifyContent: "center", overflow: "hidden",
+        backgroundColor: t.soft, alignItems: "center", justifyContent: "center", overflow: "hidden",
       }}
     >
-      {item.thumbnailUrl && !failed ? (
+      {url && !failed ? (
         // L'URL firmato cambia ogni volta: la cache usa l'id e resta solo in memoria.
         <Image
-          source={{ uri: item.thumbnailUrl, cacheKey: item.id }}
+          source={{ uri: url, cacheKey: item.id }}
           cachePolicy="memory"
           contentFit="cover"
           onError={() => setFailed(true)}

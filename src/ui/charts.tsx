@@ -333,7 +333,7 @@ export function BarList({
                   {row.valueLabel ?? formatCurrency(row.value)}
                 </Txt>
               </View>
-              <View style={{ height: 8, borderRadius: tokens.radius.full, backgroundColor: t.muted, overflow: "hidden" }}>
+              <View style={{ height: 8, borderRadius: tokens.radius.full, backgroundColor: t.soft, overflow: "hidden" }}>
                 <View
                   style={{
                     height: "100%", borderRadius: tokens.radius.full, backgroundColor: row.color ?? t.chart1,
@@ -354,7 +354,7 @@ export function BarList({
               accessibilityRole={row.onPress ? "link" : "button"} onPress={press}
               style={({ pressed }) => ({
                 marginHorizontal: -8, paddingHorizontal: 8, paddingVertical: 4, borderRadius: tokens.radius.lg, gap: 4,
-                backgroundColor: pressed ? alpha(t.muted, 0.6) : "transparent",
+                backgroundColor: pressed ? alpha(t.soft, 0.6) : "transparent",
               })}
             >
               {content}

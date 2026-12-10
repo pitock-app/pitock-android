@@ -190,7 +190,7 @@ export function ReceiptFormView({
               key={i} accessibilityLabel={`Riga ${i + 1}`}
               style={{
                 gap: 12, padding: 12, borderWidth: 1, borderColor: t.border, borderRadius: tokens.radius.lg,
-                backgroundColor: alpha(t.muted, 0.4),
+                backgroundColor: alpha(t.soft, 0.4),
               }}
             >
               <Field

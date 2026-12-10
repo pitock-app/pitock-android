@@ -105,12 +105,15 @@ export function BottomNav({ state, emitter, navigateToTab }: BottomTabBarProps) 
     <View
       accessibilityRole="tablist"
       style={{
-        position: "absolute", left: 0, right: 0, bottom: 0, zIndex: tokens.zIndex.bottomNav, overflow: "hidden",
+        position: "absolute", left: 0, right: 0, bottom: 0, zIndex: tokens.zIndex.bottomNav,
         paddingBottom: insets.bottom, borderTopWidth: 1, borderTopColor: t.border,
       }}
     >
-      <Backdrop key={focused.key} target={sceneBlurTarget(focused.key)} blur={tokens.blur.DEFAULT} />
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: alpha(t.background, 0.8) }]} />
+      {/* Il blur è ritagliato qui: il cerchio "Aggiungi" deve sporgere sopra la barra. */}
+      <View style={[StyleSheet.absoluteFill, { overflow: "hidden" }]}>
+        <Backdrop key={focused.key} target={sceneBlurTarget(focused.key)} blur={tokens.blur.DEFAULT} />
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: alpha(t.background, 0.8) }]} />
+      </View>
       <View style={{ height: 64, flexDirection: "row", alignItems: "center", maxWidth: 448, width: "100%", alignSelf: "center" }}>
         {ITEMS.map((item) => {
           const active = item.routes.includes(focused.name);

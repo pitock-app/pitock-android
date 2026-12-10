@@ -124,7 +124,7 @@ function TokenChart({ data }: { data: { day: string; input: number; output: numb
       >
         <Svg width={w} height={CHART_H - LEGEND_H}>
           <GridLines ys={ticks.map(y)} x1={plot.x} x2={plot.x + plot.width} />
-          {a ? <Rect x={plot.x + band * active!} y={plot.y} width={band} height={plot.height} fill={alpha(t.muted, 0.6)} /> : null}
+          {a ? <Rect x={plot.x + band * active!} y={plot.y} width={band} height={plot.height} fill={alpha(t.soft, 0.6)} /> : null}
           {data.map((d, i) => {
             const x = cx(i) - barW / 2;
             const hi = (d.input / top) * plot.height;

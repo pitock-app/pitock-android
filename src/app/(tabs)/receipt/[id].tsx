@@ -48,7 +48,7 @@ function Notice({
       style={{
         flexDirection: "row", gap: 12, padding: 16, borderRadius: tokens.radius.xl, borderWidth: 1,
         borderColor: error ? alpha(t.destructive, 0.3) : t.border,
-        backgroundColor: error ? alpha(t.destructive, 0.05) : alpha(t.muted, 0.4),
+        backgroundColor: error ? alpha(t.destructive, 0.05) : alpha(t.soft, 0.4),
       }}
     >
       <View style={{ marginTop: 2 }}>
@@ -102,7 +102,7 @@ function Placeholder({ icon, title, description }: { icon: IconName; title: stri
     <View
       style={{
         minHeight: 192, alignItems: "center", justifyContent: "center", gap: 8, padding: 24, borderWidth: 1,
-        borderStyle: "dashed", borderColor: t.border, borderRadius: tokens.radius.xl, backgroundColor: alpha(t.muted, 0.4),
+        borderStyle: "dashed", borderColor: t.border, borderRadius: tokens.radius.xl, backgroundColor: alpha(t.soft, 0.4),
       }}
     >
       <Icon name={icon} size={32} color={t.mutedForeground} />
@@ -155,7 +155,7 @@ function ImageViewer({ url }: { url: string }) {
         onLayout={(e) => setWidth(e.nativeEvent.layout.width - 2)}
         style={{
           maxHeight: height * 0.7, overflow: "hidden", borderWidth: 1, borderColor: t.border,
-          borderRadius: tokens.radius.xl, backgroundColor: alpha(t.muted, 0.4),
+          borderRadius: tokens.radius.xl, backgroundColor: alpha(t.soft, 0.4),
         }}
       >
         {ratio === null ? <Skeleton height={Math.max(width, 1) * (4 / 3)} radius={0} /> : null}
@@ -188,7 +188,7 @@ function Viewer({ receipt, fileUrl }: { receipt: Schemas["Receipt"]; fileUrl?: s
       <View
         style={{
           alignItems: "center", gap: 12, padding: 24, borderWidth: 1, borderStyle: "dashed", borderColor: t.border,
-          borderRadius: tokens.radius.xl, backgroundColor: alpha(t.muted, 0.4),
+          borderRadius: tokens.radius.xl, backgroundColor: alpha(t.soft, 0.4),
         }}
       >
         <Icon name="file-text" size={32} color={t.mutedForeground} />

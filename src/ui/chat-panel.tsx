@@ -295,7 +295,7 @@ export function ChatPanel() {
                 </View>
               ) : (
                 <View key={i} style={{ alignSelf: "flex-start", maxWidth: "100%", gap: 8 }}>
-                  <View style={{ backgroundColor: t.muted, borderRadius: 18, borderBottomLeftRadius: 6, paddingHorizontal: 12, paddingVertical: 8 }}>
+                  <View style={{ backgroundColor: t.soft, borderRadius: 18, borderBottomLeftRadius: 6, paddingHorizontal: 12, paddingVertical: 8 }}>
                     <Txt size="sm" selectable>{m.content}</Txt>
                   </View>
                   {m.grounded === false ? (
