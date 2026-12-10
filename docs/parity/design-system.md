@@ -83,7 +83,7 @@ Token generati, mai scritti a mano:
 
 - Nessun provider React: la preferenza (`src/lib/preferences.ts`, protetto) chiama `Appearance.setColorScheme`, `useColorScheme()` la segue, `useTheme()` sceglie i token. La web fa lo stesso con next-themes (`system` di default).
 - Edge-to-edge (RN 0.88 / SDK 58): barra di stato trasparente; `AppHeader` dipinge l'area della barra col background (= theme-color), come la TWA. `StatusBar style="auto"` nel layout radice segue lo schema.
-- Fondo finestra: `app.json` `backgroundColor` #f8fafc, e a runtime `SystemUI.setBackgroundColorAsync(themeColor)` a ogni cambio di schema (in `theme.ts`, perché il layout radice è protetto).
+- Fondo finestra: `app.json` `backgroundColor` #f8fafc, e a runtime `SystemUI.setBackgroundColorAsync(themeColor)` a ogni cambio di schema (listener globale in `theme.ts`, importato dal layout radice, che non è protetto).
 - Barra di navigazione: trasparente sopra la BottomNav (che aggiunge `paddingBottom = insets.bottom`, come `pb-[env(safe-area-inset-bottom)]`).
 
 ## Effetti difficili: tecnica scelta
@@ -126,7 +126,7 @@ Token generati, mai scritti a mano:
 | `layout/EmptyState`, `layout/ErrorState` | `EmptyState`, `ErrorState` (`ErrorCard` storico) | |
 | `layout/Logo` | `Logo` | PNG in `assets/` |
 | `AppShell` header mobile | `AppHeader` (header delle Tabs) | |
-| `AppShell` `<main>` | `Screen` / `useContentInsets()` | pt-6, px max(16, safe-area), pb 96 + safe-area |
+| `AppShell` `<main>` + `layout/SiteFooter` | `Screen` (main alto almeno il viewport + `SiteFooter` nello stesso scroll) / `useContentInsets()` | pt-6, px max(16, safe-area), pb 96 + safe-area; footer border-t, px-5 py-4, gap-y-2 gap-x-6, logo 24, link Privacy/Cookie/Termini (aperti sul sito) e © anno; nella shell pb 64 + safe-area. Fuori dalla shell la barra di stato è padding fuori dallo scroll |
 | `layout/BottomNav` + ChatLauncher bottom | `BottomNav` (tabBar) | assoluta sopra il contenuto; attiva anche sulle sottorotte (`receipt/[id]`, `receipt/edit` → Scontrini; `receipt/manual` → Aggiungi); "Chiedi" apre `ChatDialog` |
 | `AppShell` header sticky | `AppHeader` con `headerTransparent` | il contenuto scorre sotto; `Screen`/`useContentInsets` aggiungono insets.top + 56 dentro la shell (`ShellContext`) |
 | `UserMenu compact`, `ThemeToggle` | `UserMenu`, `ThemeToggle` in `(tabs)/_layout.tsx` | menu con Provider AI / Consumo token / Account |
@@ -169,6 +169,7 @@ Nessuna spring nella web (niente framer-motion): tutto è CSS con durata ed easi
 - Web: cambio route senza animazione (App Router, nessuna View Transition).
 - Stack radice (`src/app/_layout.tsx`): `headerShown: false`, `animation: "none"`; contiene solo `(tabs)`, login, register, auth/callback.
 - Shell (`src/app/(tabs)/_layout.tsx`): Tabs con `animation: "none"`, `backBehavior: "history"`, header e tabBar personalizzati. Dettaglio, modifica e inserimento manuale dello scontrino stanno nella shell (`(tabs)/receipt/*`, nascosti dalla barra) come `/receipts/[id]` nella web: header e nav visibili, voce attiva Scontrini (Aggiungi per il manuale). URL invariati (`pitock://receipt/<id>`). Le scene `receipt/*` si rimontano quando cambiano i parametri.
+- Tocco su una voce della nav: la scena si rimonta e riparte dall'alto (nuova navigazione come nella web); "indietro" conserva lo stato. Il logo dell'header porta alla Dashboard senza feedback.
 - Chat: non è più una rotta; `ChatDialog` è montato nella shell e si apre da "Chiedi".
 - Toaster unico nel layout radice. Limite: un RN `Modal` aperto (dialog, chat, menu) sta sopra i toast, mentre nella web il toaster è sopra tutto.
 

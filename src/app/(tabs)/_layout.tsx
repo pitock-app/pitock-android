@@ -7,8 +7,9 @@ import { ChatPanel } from "@/ui/chat-panel";
 import { Button, ShellContext, Txt } from "@/ui/components";
 import { Icon } from "@/ui/icons";
 import { Menu } from "@/ui/menu";
-import { AppHeader, BottomNav } from "@/ui/nav";
+import { AppHeader, BottomNav, useSceneGeneration } from "@/ui/nav";
 import { useTheme } from "@/ui/theme";
+import { tokens } from "@/ui/tokens";
 import { useSession } from "@/lib/session";
 import { useShareIntent } from "@/lib/share-intent";
 import { supabase } from "@/lib/supabase";
@@ -38,7 +39,7 @@ function UserMenu() {
             onPress={onPress}
             style={{
               height: 44, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 8, paddingVertical: 6,
-              borderRadius: 8, minWidth: 0, backgroundColor: open ? t.accent : "transparent",
+              borderRadius: tokens.radius.md, minWidth: 0, backgroundColor: open ? t.accent : "transparent",
             }}
           >
             <Icon name="user-round" size={16} color={t.mutedForeground} />
@@ -82,6 +83,7 @@ const hidden = { href: null } as const;
  */
 export default function TabsLayout() {
   const t = useTheme();
+  const generation = useSceneGeneration();
   useShareIntent();
   return (
     <View style={{ flex: 1, backgroundColor: t.background }}>
@@ -91,8 +93,10 @@ export default function TabsLayout() {
         screenLayout={({ route, children }) => (
           <ShellContext.Provider value>
             <BlurTarget target={sceneBlurTarget(route.key)}>
-              {/* Il dettaglio cambia scontrino senza smontarsi: si rimonta per parametri nuovi. */}
-              <Fragment key={route.name.startsWith("receipt/") ? JSON.stringify(route.params ?? {}) : route.name}>{children}</Fragment>
+              {/* Si rimonta (scroll in cima) a ogni tocco sulla nav e, per il dettaglio, a parametri nuovi. */}
+              <Fragment key={`${generation(route.key)}:${route.name.startsWith("receipt/") ? JSON.stringify(route.params ?? {}) : ""}`}>
+                {children}
+              </Fragment>
             </BlurTarget>
           </ShellContext.Provider>
         )}

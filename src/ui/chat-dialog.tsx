@@ -34,7 +34,7 @@ export function ChatDialog({ children }: { children: ReactNode }) {
   const motion = { duration: DURATION.popup, x: -width };
   return (
     <Modal transparent visible={mounted} animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={closeChat}>
-      <View style={{ flex: 1, marginTop: insets.top, marginBottom: insets.bottom }}>
+      <View style={{ flex: 1, marginTop: insets.top }}>
         <Overlay closing={closing} />
         <Animated.View
           accessibilityViewIsModal

@@ -1,12 +1,14 @@
 import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
+import { Image } from "expo-image";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import {
-  KeyboardAvoidingView, Pressable, RefreshControl, ScrollView, Text, TextInput, View,
+  KeyboardAvoidingView, Linking, Pressable, RefreshControl, ScrollView, Text, TextInput, View,
   type DimensionValue, type StyleProp, type TextInputProps, type TextProps, type TextStyle, type ViewStyle,
 } from "react-native";
 import Animated from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSafeAreaFrame, useSafeAreaInsets } from "react-native-safe-area-context";
 import { errorMessage } from "@/lib/errors";
+import { LEGAL_URL, PRIVACY_URL, TERMS_URL } from "@/lib/legal";
 import { capitalize, formatDate } from "@/lib/format";
 import { Icon, type IconName } from "./icons";
 import { PULSE, SPIN, TRANSITION } from "./motion";
@@ -50,6 +52,7 @@ export function Txt({
   return (
     <Text
       allowFontScaling={false}
+      textBreakStrategy="simple" // a capo "greedy" come Chrome
       {...props}
       style={[
         ts,
@@ -80,25 +83,86 @@ export const HEADER_HEIGHT = 56;
 /**
  * Padding di `<main>` della web: pt-6, px max(1rem, safe-area), pb 6rem + safe-area (spazio sotto
  * la bottom nav fissa). Nella shell il contenuto scorre sotto header e nav, come la pagina sotto
- * l'header sticky e la nav fissa della web; fuori (`top`) si aggiunge la barra di stato.
+ * l'header sticky e la nav fissa della web, quindi parte sotto barra di stato e header. Fuori
+ * dalla shell la barra di stato è un padding di `Screen`, fuori dallo scroll.
  */
-export function useContentInsets(top?: boolean) {
+export function useContentInsets() {
   const insets = useSafeAreaInsets();
   const shell = useContext(ShellContext);
-  const above = shell ? insets.top + HEADER_HEIGHT : top ? insets.top : 0;
   return {
-    paddingTop: above + 24,
+    paddingTop: (shell ? insets.top + HEADER_HEIGHT : 0) + 24,
     paddingBottom: insets.bottom + 96,
     paddingLeft: Math.max(16, insets.left),
     paddingRight: Math.max(16, insets.right),
   };
 }
 
+/** Logo della web: PNG (logo.png chiaro, logo-light.png scuro) + "Pitock" text-lg bold tracking-tight. */
+const LOGO = { light: require("../../assets/logo.png"), dark: require("../../assets/logo-light.png") };
+export function Logo({ size = 32, withName = true, color }: { size?: number; withName?: boolean; color?: string }) {
+  const t = useTheme();
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      <Image source={LOGO[t.scheme]} style={{ width: size, height: size }} accessibilityIgnoresInvertColors />
+      {withName ? <Txt size="lg" weight="bold" tracking="tight" style={color ? { color } : undefined}>Pitock</Txt> : null}
+    </View>
+  );
+}
+
+const FOOTER_LINKS = [
+  { label: "Privacy", url: PRIVACY_URL },
+  { label: "Cookie", url: LEGAL_URL.replace(/\/legal$/, "/cookie") },
+  { label: "Termini", url: TERMS_URL },
+];
+
+/**
+ * SiteFooter della web: border-t, text-sm muted; riga a capo con gap-y-2 gap-x-6, px-5 py-4,
+ * space-between: logo 24 (nome nel colore muted ereditato) e link Privacy, Cookie, Termini
+ * (min-h-11, px-1, gap-x-4) + "© anno Pitock". Nella shell lascia libero lo spazio sotto la
+ * bottom nav (pb 4rem + safe-area). Le pagine legali sono fuori dall'app: si aprono sul sito.
+ */
+export function SiteFooter() {
+  const t = useTheme();
+  const insets = useSafeAreaInsets();
+  const shell = useContext(ShellContext);
+  return (
+    <View style={{ borderTopWidth: 1, borderTopColor: t.border, paddingBottom: shell ? 64 + insets.bottom : 0 }}>
+      <View
+        style={{
+          flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between",
+          rowGap: 8, columnGap: 24, paddingHorizontal: 20, paddingVertical: 16,
+        }}
+      >
+        <Logo size={24} color={t.mutedForeground} />
+        <View accessibilityLabel="Note legali" style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 16 }}>
+          {FOOTER_LINKS.map((link) => (
+            <Pressable
+              key={link.label} accessibilityRole="link" onPress={() => void Linking.openURL(link.url)}
+              style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 4, borderRadius: radius.md }}
+            >
+              <Txt size="sm" tone="muted">{link.label}</Txt>
+            </Pressable>
+          ))}
+          <Txt size="sm" tone="muted">© {new Date().getFullYear()} Pitock</Txt>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/**
+ * Pagina della web: `<main>` (alto almeno quanto il viewport, come `min-h-dvh`) e SiteFooter
+ * sotto, nello stesso scroll. `top`: fuori dalla shell, lascia la barra di stato sopra lo scroll.
+ */
 export function Screen({
   children, top, onRefresh, gap = 24,
 }: { children: ReactNode; top?: boolean; onRefresh?: () => Promise<unknown>; gap?: number }) {
   const t = useTheme();
-  const padding = useContentInsets(top);
+  const insets = useSafeAreaInsets();
+  const frame = useSafeAreaFrame();
+  const shell = useContext(ShellContext);
+  const padding = useContentInsets();
+  const statusBar = !shell && top ? insets.top : 0;
   const [refreshing, setRefreshing] = useState(false);
   const refresh = async () => {
     setRefreshing(true);
@@ -109,11 +173,10 @@ export function Screen({
     }
   };
   return (
-    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: t.background }}>
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: t.background, paddingTop: statusBar }}>
       <ScrollView
         keyboardShouldPersistTaps="handled"
         overScrollMode="never"
-        contentContainerStyle={{ gap, ...padding }}
         refreshControl={
           onRefresh ? (
             <RefreshControl
@@ -122,7 +185,8 @@ export function Screen({
           ) : undefined
         }
       >
-        {children}
+        <View style={{ gap, ...padding, minHeight: frame.height - statusBar - insets.bottom }}>{children}</View>
+        <SiteFooter />
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -180,7 +244,7 @@ export function Card({
           {action}
         </View>
       ) : null}
-      {children ? <View style={{ paddingHorizontal: s, gap: s }}>{children}</View> : null}
+      {children ? <View style={{ paddingHorizontal: s }}>{children}</View> : null}
       {footer ? (
         <View
           style={{
@@ -277,13 +341,17 @@ export function Button({
       onPress={onPress}
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
-      style={[{ height: legacy ? 44 : sz.h, minWidth: sz.px ? undefined : sz.h }, style]}
+      style={[{ height: legacy ? 44 : sz.h, width: sz.px ? undefined : sz.h }, style]}
     >
       <Animated.View
         style={[
           {
             flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: sz.gap,
-            paddingHorizontal: sz.px, borderRadius: sz.r, borderWidth: 1, borderColor: look.border,
+            paddingHorizontal: sz.px,
+            // bordo trasparente + bg-clip-padding: lo sfondo sta dentro il bordo di 1px
+            ...(look.border === "transparent"
+              ? { borderWidth: 0, margin: 1, borderRadius: sz.r - 1 }
+              : { borderWidth: 1, borderColor: look.border, borderRadius: sz.r }),
             backgroundColor: look.bg, opacity: off ? tokens.opacity.disabled : 1,
             transform: [{ translateY: pressed ? 1 : 0 }],
           },
@@ -344,6 +412,7 @@ export function Input({
     >
       <TextInput
         allowFontScaling={false}
+        textBreakStrategy="simple"
         placeholderTextColor={t.mutedForeground}
         cursorColor={t.foreground}
         underlineColorAndroid="transparent"
@@ -409,7 +478,7 @@ export function Tabs<T extends string>({
         return (
           <Pressable
             key={o} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onChange(o)}
-            style={{ flexGrow: 1, height: 25 }}
+            style={{ flex: 1, height: 25 }}
           >
             <Animated.View
               style={[
@@ -569,7 +638,7 @@ export const ErrorText = ({ error }: { error: unknown }) =>
  * cerchio destructive/10, titolo text-lg semibold, testo muted text-sm, "Riprova" outline h-11.
  */
 export function ErrorState({
-  title = "Qualcosa è andato storto", description, onRetry,
+  title = "Qualcosa è andato storto", description = "Si è verificato un errore imprevisto. Riprova tra poco.", onRetry,
 }: { title?: string; description?: string; onRetry?: () => void }) {
   const t = useTheme();
   return (
@@ -580,11 +649,11 @@ export function ErrorState({
         paddingVertical: 48, gap: 12, alignItems: "center", justifyContent: "center",
       }}
     >
-      <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: alpha(t.destructive, 0.1), alignItems: "center", justifyContent: "center" }}>
+      <View style={{ width: 48, height: 48, borderRadius: radius.full, backgroundColor: alpha(t.destructive, 0.1), alignItems: "center", justifyContent: "center" }}>
         <Icon name="triangle-alert" size={24} color={t.destructive} />
       </View>
       <Txt size="lg" weight="semibold" accessibilityRole="header" style={{ textAlign: "center" }}>{title}</Txt>
-      {description ? <Txt size="sm" tone="muted" style={{ textAlign: "center", maxWidth: 384 }}>{description}</Txt> : null}
+      <Txt size="sm" tone="muted" style={{ textAlign: "center", maxWidth: 384 }}>{description}</Txt>
       {onRetry ? <Button variant="outline" icon="rotate-cw" style={{ height: 44 }} onPress={onRetry}>Riprova</Button> : null}
     </View>
   );
@@ -692,7 +761,7 @@ export function EmptyState({
       }}
     >
       {icon ? (
-        <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: t.muted, alignItems: "center", justifyContent: "center" }}>
+        <View style={{ width: 48, height: 48, borderRadius: radius.full, backgroundColor: t.muted, alignItems: "center", justifyContent: "center" }}>
           <Icon name={icon} size={24} color={t.mutedForeground} />
         </View>
       ) : null}

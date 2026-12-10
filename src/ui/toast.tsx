@@ -87,16 +87,21 @@ function ToastView({ item, index, frontHeight, onHeight }: {
   // Swipe verso l'alto: oltre 45px o 0.11 px/ms esce con swipe-out-up 200ms ease-out.
   const swipeY = useSharedValue(0);
   const swipeOpacity = useSharedValue(1);
+  const swipeStart = useSharedValue(0);
   const pan = Gesture.Pan()
     .enabled(front && !item.removed)
     .activeOffsetY([-4, 4])
+    .onBegin(() => {
+      swipeStart.value = Date.now();
+    })
     .onUpdate((e) => {
       swipeY.value = Math.min(0, e.translationY);
     })
     .onEnd((e) => {
       const amount = Math.min(0, e.translationY);
-      if (Math.abs(amount) >= S.swipeThreshold || Math.abs(e.velocityY) / 1000 > 0.11) {
-        const out = { duration: 200, easing: EASING.cssOut };
+      // velocità media dall'inizio del tocco, come sonner
+      if (Math.abs(amount) >= S.swipeThreshold || Math.abs(amount) / (Date.now() - swipeStart.value) > 0.11) {
+        const out = { duration: DURATION.slow, easing: EASING.cssOut };
         swipeY.value = withTiming(amount - h, out);
         swipeOpacity.value = withTiming(0, out, () => scheduleOnRN(remove, item.id, true));
       } else {
@@ -113,7 +118,7 @@ function ToastView({ item, index, frontHeight, onHeight }: {
         position: "absolute", top: 0, left: 0, right: 0, zIndex: S.visibleToastsAmount - index, height, opacity,
         transform: [{ translateY: y }, { scale }],
         transitionProperty: ["transform", "opacity", "height"],
-        transitionDuration: backRemoved ? [500, 200, DURATION.toast] : DURATION.toast,
+        transitionDuration: backRemoved ? [DURATION.enter500, DURATION.slow, DURATION.toast] : DURATION.toast,
         transitionTimingFunction: CSS_EASING.css,
       }}
     >

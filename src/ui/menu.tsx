@@ -3,7 +3,7 @@ import { Modal, Pressable, StyleSheet, View, useWindowDimensions } from "react-n
 import Animated from "react-native-reanimated";
 import { Txt, ring } from "./components";
 import { Icon, type IconName } from "./icons";
-import { POPUP_IN, POPUP_OUT, usePresence } from "./motion";
+import { OVERLAY_OUT, POPUP_IN, usePresence } from "./motion";
 import { useTheme } from "./theme";
 import { alpha, tokens } from "./tokens";
 
@@ -12,7 +12,7 @@ export type MenuItem = { label: string; icon?: IconName; onPress: () => void };
 /**
  * Menu di base-ui come nella web (UserMenu): Menu.Positioner `side`/`align` con `sideOffset` 6,
  * Menu.Popup bg-popover, ring-1 foreground/10 + shadow-md, rounded-lg, p-1, min-w-52, ingresso e
- * uscita fade + zoom 95% in 100ms con origine sul lato dell'ancora. Nessun velo: il tocco fuori
+ * ingresso fade + zoom 95%, uscita solo fade, 100ms. Nessun velo: il tocco fuori
  * chiude. GroupLabel px-2 py-1.5 text-xs medium muted; voce min-h-9 px-2 py-1.5 gap-2 text-sm,
  * icona 16 muted, evidenziata (pressed) con bg-accent.
  * `trigger` riceve `open` per lo stato `data-popup-open` (es. bg-accent sul trigger).
@@ -51,9 +51,8 @@ export function Menu({
             {
               position: "absolute", ...pos, minWidth: 208, padding: 4, borderRadius: tokens.radius.lg, backgroundColor: t.popover,
               boxShadow: `${ring(alpha(t.foreground, 0.1))}, ${tokens.shadow.md}`,
-              transformOrigin: `${align === "end" ? "right" : "left"} ${side === "bottom" ? "top" : "bottom"}`,
             },
-            closing ? POPUP_OUT : POPUP_IN,
+            closing ? OVERLAY_OUT : POPUP_IN, // base-ui Menu: in uscita solo fade
           ]}
         >
           {label ? (

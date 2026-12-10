@@ -1,29 +1,15 @@
-import { Image } from "expo-image";
-import type { Tabs } from "expo-router";
-import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import { useRouter, type Tabs } from "expo-router";
+import { useEffect, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
 import { Keyboard, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Backdrop, sceneBlurTarget } from "./blur";
 import { openChat } from "./chat-dialog";
-import { HEADER_HEIGHT, Txt } from "./components";
+import { HEADER_HEIGHT, Logo, Txt } from "./components";
 import { Icon, type IconName } from "./icons";
 import { useTheme } from "./theme";
 import { alpha, tokens } from "./tokens";
 
 type BottomTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>["tabBar"]>>[0];
-
-const LOGO = { light: require("../../assets/logo.png"), dark: require("../../assets/logo-light.png") };
-
-/** Logo della web: PNG (logo.png chiaro, logo-light.png scuro) + "Pitock" text-lg bold tracking-tight. */
-export function Logo({ size = 32, withName = true }: { size?: number; withName?: boolean }) {
-  const t = useTheme();
-  return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-      <Image source={LOGO[t.scheme]} style={{ width: size, height: size }} accessibilityIgnoresInvertColors />
-      {withName ? <Txt size="lg" weight="bold" tracking="tight">Pitock</Txt> : null}
-    </View>
-  );
-}
 
 /**
  * Header mobile di AppShell: sticky, h-14, bg-background/95 + backdrop-blur 8px, border-b,
@@ -34,6 +20,7 @@ export function Logo({ size = 32, withName = true }: { size?: number; withName?:
 export function AppHeader({ routeKey, right }: { routeKey: string; right?: ReactNode }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   return (
     <View style={{ zIndex: tokens.zIndex.header }}>
       <View style={{ height: insets.top, backgroundColor: t.background }} />
@@ -46,11 +33,30 @@ export function AppHeader({ routeKey, right }: { routeKey: string; right?: React
       >
         <Backdrop target={sceneBlurTarget(routeKey)} blur={tokens.blur.DEFAULT} />
         <View style={[StyleSheet.absoluteFill, { backgroundColor: alpha(t.background, 0.95) }]} />
-        <Logo size={28} />
+        {/* Link a /dashboard: nessun feedback al tocco, come il link della web. */}
+        <Pressable accessibilityRole="link" accessibilityLabel="Dashboard" onPress={() => router.navigate("/")}>
+          <Logo size={28} />
+        </Pressable>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0, flexShrink: 1 }}>{right}</View>
       </View>
     </View>
   );
+}
+
+// Ogni tocco su una voce della nav è una navigazione nuova nella web: la pagina riparte
+// dall'alto. Il contatore entra nella key della scena (screenLayout); "indietro" non lo tocca.
+const generations = new Map<string, number>();
+const genListeners = new Set<() => void>();
+let genVersion = 0;
+function restart(routeKey: string) {
+  generations.set(routeKey, (generations.get(routeKey) ?? 0) + 1);
+  genVersion++;
+  genListeners.forEach((l) => l());
+}
+/** Key della scena: cambia a ogni tocco sulla sua voce della nav. */
+export function useSceneGeneration() {
+  useSyncExternalStore((l) => { genListeners.add(l); return () => void genListeners.delete(l); }, () => genVersion);
+  return (routeKey: string) => generations.get(routeKey) ?? 0;
 }
 
 type NavItem = { key: string; title: string; icon: IconName; primary?: boolean; /** Rotte che la rendono attiva (isNavItemActive). */ routes: string[] };
@@ -101,7 +107,9 @@ export function BottomNav({ state, emitter, navigateToTab }: BottomTabBarProps) 
             const route = state.routes.find((r) => r.name === item.key);
             if (!route) return;
             const event = emitter.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
-            if (focused.key !== route.key && !event.defaultPrevented) navigateToTab(route.key);
+            if (event.defaultPrevented) return;
+            restart(route.key);
+            if (focused.key !== route.key) navigateToTab(route.key);
           };
           return (
             <View key={item.key} style={{ flex: 1, alignItems: "center" }}>
@@ -115,7 +123,7 @@ export function BottomNav({ state, emitter, navigateToTab }: BottomTabBarProps) 
                 {item.primary ? (
                   <View
                     style={{
-                      marginTop: -24, width: 48, height: 48, borderRadius: 24, backgroundColor: t.brand,
+                      marginTop: -24, width: 48, height: 48, borderRadius: tokens.radius.full, backgroundColor: t.brand,
                       alignItems: "center", justifyContent: "center",
                       boxShadow: active ? `0 0 0 4px ${alpha(t.brand, 0.4)}, ${tokens.shadow.lg}` : tokens.shadow.lg,
                     }}

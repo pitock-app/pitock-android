@@ -41,7 +41,7 @@ export function useTheme(): Theme {
 export const RADIUS = { control: tokens.radius.lg, card: tokens.radius.xl };
 
 // Fondo della finestra (dietro le schermate, durante tastiera e transizioni) = theme-color della web.
-// Qui e non nel layout radice, che è protetto: questo modulo è importato all'avvio.
+// Modulo importato all'avvio dal layout radice: basta un listener globale.
 const syncWindow = (scheme: string | null | undefined) =>
   void SystemUI.setBackgroundColorAsync(tokens.themeColor[scheme === "dark" ? "dark" : "light"]).catch(() => undefined);
 syncWindow(Appearance.getColorScheme());

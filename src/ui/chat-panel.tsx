@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, ErrorText, Txt } from "@/ui/components";
 import { Icon } from "@/ui/icons";
 import { useTheme } from "@/ui/theme";
@@ -36,6 +37,7 @@ function Chart({ chart }: { chart: Schemas["ChatChart"] }) {
 /** Contenuto del pannello chat (ChatPanel della web), mostrato dentro ChatDialog. */
 export function ChatPanel() {
   const t = useTheme();
+  const insets = useSafeAreaInsets();
   const { messages, busy, error } = useChat();
   const [text, setText] = useState("");
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -104,7 +106,8 @@ export function ChatPanel() {
           </View>
         ) : null}
       </ScrollView>
-      <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8, padding: 12, borderTopWidth: 1, borderTopColor: t.border }}>
+      {/* pb-[max(0.75rem,env(safe-area-inset-bottom))] del form della web */}
+      <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8, padding: 12, paddingBottom: Math.max(12, insets.bottom), borderTopWidth: 1, borderTopColor: t.border }}>
         <TextInput
           value={text} onChangeText={setText} maxLength={MAX_CHARS} multiline
           placeholder="Scrivi una domanda…" placeholderTextColor={t.muted}

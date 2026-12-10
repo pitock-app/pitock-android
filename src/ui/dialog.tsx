@@ -16,7 +16,7 @@ export function Overlay({ closing, onPress }: { closing: boolean; onPress?: () =
   return (
     <Animated.View style={[StyleSheet.absoluteFill, closing ? OVERLAY_OUT : OVERLAY_IN]}>
       <Backdrop target={rootBlurTarget} blur={tokens.blur.xs} />
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: alpha("#000000", 0.1) }]} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: alpha(tokens.palette.black, 0.1) }]} />
       <Pressable accessibilityLabel="Chiudi" style={StyleSheet.absoluteFill} onPress={onPress} />
     </Animated.View>
   );
@@ -46,13 +46,13 @@ export function Dialog({
   return (
     <Modal transparent visible={mounted} animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
       <Overlay closing={closing} onPress={alert ? undefined : onClose} />
-      {/* La web centra nel viewport, che nella TWA esclude barra di stato e di navigazione. */}
-      <View pointerEvents="box-none" style={{ flex: 1, justifyContent: "center", paddingHorizontal: 16, paddingTop: insets.top, paddingBottom: insets.bottom }}>
+      {/* Centrato sotto la barra di stato. */}
+      <View pointerEvents="box-none" style={{ flex: 1, justifyContent: "center", paddingHorizontal: 16, paddingTop: insets.top }}>
         <Animated.View
           accessibilityViewIsModal
           style={[
             {
-              maxHeight: height - 32 - insets.top - insets.bottom, backgroundColor: t.popover, borderRadius: tokens.radius.xl,
+              maxHeight: height - 32 - insets.top, backgroundColor: t.popover, borderRadius: tokens.radius.xl,
               overflow: "hidden", boxShadow: ring(alpha(t.foreground, 0.1)),
             },
             closing ? POPUP_OUT : POPUP_IN,
@@ -67,7 +67,12 @@ export function Dialog({
                 {title}
               </Txt>
               {description ? (
-                <Txt size="sm" tone="muted" style={{ textAlign: alert ? "center" : "left" }}>{description}</Txt>
+                <Txt
+                  size="sm" tone="muted" style={{ textAlign: alert ? "center" : "left" }}
+                  textBreakStrategy={alert ? "balanced" : "simple"} // text-balance dell'AlertDialog
+                >
+                  {description}
+                </Txt>
               ) : null}
             </View>
             {children}
