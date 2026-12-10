@@ -1,0 +1,170 @@
+# Design system (fondamenta)
+
+Riferimento: pitock-web (Next 16, Tailwind v4, tw-animate-css, base-ui, lucide-react 1.51, sonner). 1px CSS = 1dp.
+Token generati, mai scritti a mano:
+
+- `node tools/parity/gen-tokens.mjs` → `src/ui/tokens.ts` (fonti: `_global.json`, `globals.css`, `tailwindcss/theme.css`, `sonner/styles.css` e `index.mjs`, durate e curve viste negli `styles/*.json`). `--selftest` verifica la conversione Lab → sRGB.
+- `node tools/parity/gen-icons.mjs` → `src/ui/lucide.ts` (nodi SVG di tutte le icone lucide importate dalla web, più gli alias usati oggi dall'app).
+
+## File
+
+| File | Contenuto |
+|---|---|
+| `src/ui/tokens.ts` | generato: colori light/dark, palette Tailwind usata, sonner, raggi, testo, pesi, tracking, ombre, blur, ease, tempi visti, keyframes, z-index, opacità; helper `alpha()`, `em()`, `sp()` |
+| `src/ui/theme.ts` | `useTheme()` = token del tema corrente + alias storici (`bg`, `text`, `muted`, `soft`, …); `RADIUS`; sincronizza il fondo finestra (expo-system-ui) col theme-color |
+| `src/ui/motion.ts` | curve (`BEZIER`, `EASING` per worklet, `CSS_EASING` per le animazioni CSS di Reanimated 4), `DURATION`, `STAGGER`, `animateIn/animateOut`, `PULSE`, `SPIN`, `TRANSITION`, `POPUP_*`, `OVERLAY_*`, `usePresence` |
+| `src/ui/components.tsx` | Txt, Label, Screen, useContentInsets, Card, Button, Input, Field, Tabs, Choice, DateField, Spinner, Skeleton, Loading, ErrorText, ErrorState, ErrorCard, Line, PageHeader, Badge, EmptyState, `ring()` |
+| `src/ui/dialog.tsx` | Dialog (variant `alert` / `dialog`), DialogFooter, DialogActions |
+| `src/ui/toast.tsx` | `toast()`, `toast.success/error/info/warning/dismiss`, ToastHost (sonner) |
+| `src/ui/nav.tsx` | Logo, AppHeader (header mobile di AppShell), BottomNav (tabBar) |
+| `src/ui/icons.tsx` + `lucide.ts` | `<Icon name>` con i nodi lucide esatti |
+
+## Token (valore web → valore RN)
+
+### Colori semantici (`tokens.colors.light/dark`, chiavi camelCase delle variabili CSS)
+
+| CSS | light | dark |
+|---|---|---|
+| `--background` | #f8fafc | #0f172a |
+| `--foreground` | #1e293b | #f1f5f9 |
+| `--card` / `--popover` | #ffffff | #1e293b |
+| `--primary` / `-foreground` | #1e293b / #f8fafc | #f1f5f9 / #1e293b |
+| `--secondary` | #f1f5f9 | #334155 |
+| `--muted` / `--muted-foreground` | #f1f5f9 / #475569 | #1e293b / #94a3b8 |
+| `--accent` | #f1f5f9 | #334155 |
+| `--brand` / `-foreground` | #e8901a / #1e293b | #f0a33a / #0f172a |
+| `--destructive` | #b91c1c | #fca5a5 |
+| `--border` | #e2e8f0 | #ffffff1a (`rgb(255 255 255 / 10%)`) |
+| `--input` | #cbd5e1 | #ffffff26 (15%) |
+| `--ring` | #b45309 | #f0a33a |
+| `--chart-1..5`, `--series-1..6`, `--avoid-*`, `--saving`, `--increase`, `--sidebar-*` | in `tokens.ts` | in `tokens.ts` |
+
+- `color/NN` di Tailwind (`bg-background/95`, `ring-foreground/10`, `bg-destructive/10`) = `color-mix(in oklab, c NN%, transparent)` = stesso colore con alpha → `alpha(c, 0.NN)`. Per i colori già con alpha (`--input` dark) l'alpha si moltiplica, come in Chrome (0.149 × 0.3 = 0.0447, verificato nei JSON).
+- Palette Tailwind usata (`--color-amber-*`, `emerald-*`, `slate-*`, `red-600`, `orange-500`): Chrome la espone in `lab()`; il generatore la converte in sRGB (D50 → Bradford → D65, clip). Es. slate-800 → #1d293d, emerald-700 → #007a55.
+- Theme-color: #f8fafc / #0f172a (`tokens.themeColor`).
+- Sonner (`tokens.sonner.light/dark`): normal/success/info/warning/error bg, border, text in `hsl()` (RN li accetta); success light = rgb(236,253,243) / rgb(0,138,46), confermato in `dashboard__toast.json`.
+
+### Metriche
+
+| Web | RN |
+|---|---|
+| `--spacing` .25rem | `sp(n)` = n × 4 |
+| `--radius` .625rem; `rounded-sm/md/lg/xl/2xl/3xl/4xl` | 6 / 8 / 10 / 14 / 18 / 22 / 26 (`tokens.radius`) |
+| `rounded-full` (Chrome: 3.35544e+07px) | 9999 |
+| `text-xs/sm/base/lg/xl/2xl/3xl/4xl` | 12/16, 14/20, 16/24, 18/28, 20/28, 24/32, 30/36, 36/40 (fontSize/lineHeight dp) |
+| line-height di default (preflight) | 1.5 × size |
+| `leading-none/tight/snug` | 1 / 1.25 / 1.375 × size |
+| `tracking-tight/wide` -.025em / .025em | `em(-0.025, size)`: text-2xl → -0.6dp, text-lg → -0.45dp (come nei JSON) |
+| `font-normal/medium/semibold/bold` | "400"/"500"/"600"/"700" |
+| `shadow-sm` | `0 1px 3px 0 rgba(0,0,0,0.1), 0 1px 2px -1px rgba(0,0,0,0.1)` |
+| `shadow-md` | `0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -2px rgba(0,0,0,0.1)` |
+| `shadow-lg` | `0 10px 15px -3px rgba(0,0,0,0.1), 0 4px 6px -4px rgba(0,0,0,0.1)` |
+| `ring-1 ring-foreground/10` | `boxShadow: 0 0 0 1px alpha(foreground, .1)` (`ring()`) |
+| focus `ring-3 ring-ring/50` | `boxShadow: 0 0 0 3px alpha(ring, .5)` |
+| toast sonner | `0 4px 12px rgba(0,0,0,0.1)`, raggio 8, padding 16, font 13, gap 6 |
+| `backdrop-blur-xs` / `backdrop-blur` / `-xl` | 4 / 8 / 24 (`tokens.blur`) |
+| z-index header / bottom nav / overlay / toaster | 30 / 40 / 50 / 999999999 |
+| `disabled:opacity-50`, pulse 50% | 0.5 |
+
+## Font
+
+- La web usa lo stack di sistema: su Chrome Android `system-ui` = **Roboto di sistema** (variabile 100–900). Nessun webfont, quindi **nessun file in `assets/fonts/` né expo-font**: `Txt` lascia `fontFamily` di sistema e usa `fontWeight` numerici (Roboto variabile di Android li rende tutti, niente sintesi).
+- `includeFontPadding: false` su ogni testo e input; lineHeight e letterSpacing in dp dai token.
+- **Scala del font di sistema: disattivata** (`allowFontScaling={false}` in `Txt`, `Input`). Motivo: il riferimento è catturato con testo al 100% e la web non usa unità che seguono la scala di Android (Tailwind preflight fissa `-webkit-text-size-adjust: 100%`, che spegne il font boosting di Chrome). Punto da verificare sul dispositivo: Chrome recente può applicare la dimensione testo del sistema come zoom pagina (Impostazioni Chrome → Accessibilità); se il verificatore lo conferma, sostituire con lo zoom equivalente.
+- Le schermate che usano ancora `<Text>` di RN direttamente devono passare a `Txt`.
+
+## Tema e barre di sistema
+
+- Nessun provider React: la preferenza (`src/lib/preferences.ts`, protetto) chiama `Appearance.setColorScheme`, `useColorScheme()` la segue, `useTheme()` sceglie i token. La web fa lo stesso con next-themes (`system` di default).
+- Edge-to-edge (RN 0.88 / SDK 58): barra di stato trasparente; `AppHeader` dipinge l'area della barra col background (= theme-color), come la TWA. `StatusBar style="auto"` nel layout radice segue lo schema.
+- Fondo finestra: `app.json` `backgroundColor` #f8fafc, e a runtime `SystemUI.setBackgroundColorAsync(themeColor)` a ogni cambio di schema (in `theme.ts`, perché il layout radice è protetto).
+- Barra di navigazione: trasparente sopra la BottomNav (che aggiunge `paddingBottom = insets.bottom`, come `pb-[env(safe-area-inset-bottom)]`).
+
+## Effetti difficili: tecnica scelta
+
+| Effetto web | Tecnica RN | Motivo |
+|---|---|---|
+| Ombre multiple, ring, inset (`shadow-*`, `ring-*`, `.dash-hero` inset) | `boxShadow` nativo di RN 0.88 con le stesse stringhe | supporta liste, spread e `inset`; mai `elevation` |
+| `ring-1` delle card/popup | `boxShadow 0 0 0 1px` invece di `border` | il ring sta fuori dal box: misure identiche alla web |
+| `backdrop-blur` di header, bottom nav, overlay dialog, card `bg-card/80 backdrop-blur-xl` | **expo-blur** (TODO, vedi sotto); oggi ripiego `bg-background/95`, cioè il valore che la web usa senza backdrop-filter | RN non ha backdrop-filter |
+| Gradienti lineari e radiali (`.dash-hero`, `.dash-pill`, `.land-*`) | `backgroundImage` nativo di RN 0.88 (`linear-gradient`/`radial-gradient` CSS); `rem` → px, `color-mix(… X%, transparent)` → `alpha(c, X)` | nessuna dipendenza; `expo-linear-gradient` non serve |
+| Testo in gradiente (`.dash-hero-total`, `background-clip: text`) | **@shopify/react-native-skia** (testo con shader) o `@react-native-masked-view/masked-view` + `backgroundImage` | RN non ha background-clip text |
+| Animazioni CSS (tw-animate `animate-in/out`, pulse, spin, dash-grow, dash-draw) | animazioni CSS di Reanimated 4 (`animationName` keyframes, `animationDuration/Delay/FillMode/TimingFunction`) | mappatura 1:1 con gli stessi keyframes e `cubicBezier` |
+| Transizioni (`transition-all/colors` 150ms) | transizioni CSS di Reanimated 4 (`TRANSITION.all/colors`) | idem |
+| Uscita dei popup (`data-closed:animate-out`) | `usePresence(open, 100)` tiene montato il Modal finché finisce `POPUP_OUT` | RN smonta subito |
+| Dialog sopra tutto | RN `Modal` trasparente, `animationType="none"`, `statusBarTranslucent`, `navigationBarTranslucent`, centrato nell'area sicura (il viewport della TWA esclude le barre) | copre header e bottom nav come il portal della web |
+| Toast sonner con swipe | Reanimated `withTiming` + `Gesture.Pan` (gesture-handler) | animazione guidata dal dito |
+| Icone lucide | `react-native-svg` con i nodi generati da lucide-react 1.51 (stessa versione della web) | path identici; prima alcune erano vecchie (es. landmark) |
+| Sankey, grafici recharts | react-native-svg (esistente in `flow.tsx`, `charts.tsx`) | fuori da queste fondamenta |
+
+## Componenti web → RN
+
+| Web | RN | Note |
+|---|---|---|
+| `ui/button` (variant default/outline/secondary/ghost/destructive/link, size default/xs/sm/lg/icon*) | `Button` (`variant`, `size`, `brand`, `icon`, `iconRight`, `busy`) | pressed = `translate-y-px` con transizione 150ms; nessun hover/ripple; `h-11` → `style={{ height: 44 }}`; `bg-brand text-brand-foreground` → `brand`; API storica `title`/`kind` = h-11 |
+| `ui/input`, `ui/textarea` | `Input` (`height`, `invalid`, `multiline`) | focus: bordo ring + anello 3px ring/50; invalid: destructive; disabled: opacità .5 e bg input/50 |
+| `ui/label` + `flex flex-col gap-1.5` + `Input h-11` | `Label`, `Field` | |
+| `ui/card` (+ header/title/description/action/content/footer, size sm) | `Card` (`title`, `description`/`hint`, `action`, `footer`, `size`) | |
+| `ui/badge` | `Badge` (`variant` + `brand`, `icon`, `spin`) | API storica `kind` (default outline) |
+| `ui/tabs` (variant default) | `Tabs` | variant `line` non usata dall'app |
+| `ui/dialog`, `ui/alert-dialog` | `Dialog` (`variant="dialog"` con X / `"alert"`), `DialogFooter`, `DialogActions` | alert: header centrato, footer colonna invertita (azione sopra, Annulla sotto), entrambi h-11 |
+| `ui/skeleton` | `Skeleton` | bg-muted, rounded-md, animate-pulse (nessuno shimmer: `--shimmer-angle` arriva da shadcn/tailwind.css ma non è usato) |
+| `ui/progress` | — | da fare nella schermata che lo usa (track h-1 bg-muted rounded-full, indicatore bg-primary) |
+| `Loader2 animate-spin` | `Spinner` | |
+| `(app)/loading.tsx` | `Loading` | skeleton 192×32, 288×16, 2 × h-40 rounded-xl, gap-4 |
+| `layout/PageHeader` | `PageHeader` (`actions`) | il `mb-6` è il `gap` (24) di `Screen` |
+| `layout/EmptyState`, `layout/ErrorState` | `EmptyState`, `ErrorState` (`ErrorCard` storico) | |
+| `layout/Logo` | `Logo` | PNG in `assets/` |
+| `AppShell` header mobile | `AppHeader` (header delle Tabs) | |
+| `AppShell` `<main>` | `Screen` / `useContentInsets()` | pt-6, px max(16, safe-area), pb 96 + safe-area |
+| `layout/BottomNav` + ChatLauncher bottom | `BottomNav` (tabBar) | assoluta sopra il contenuto; sulla chat nel flusso |
+| `UserMenu compact`, `ThemeToggle` | `Account` in `(tabs)/_layout.tsx` | il menu a tendina (Menu.Popup) è da fare con shell__usermenu |
+| `Toaster` sonner | `toast` / `ToastHost` | |
+
+## Animazioni
+
+Nessuna spring nella web (niente framer-motion): tutto è CSS con durata ed easing. `ease` senza parametri = `cubic-bezier(0.25, 0.1, 0.25, 1)`.
+
+| Dove | Proprietà | Durata | Delay | Easing | RN |
+|---|---|---|---|---|---|
+| Transizioni Tailwind (`transition`, `-all`, `-colors`) | colore, sfondo, bordo / tutto | 150ms | 0 | cubic-bezier(0.4, 0, 0.2, 1) | `TRANSITION.*` |
+| Button pressed | translateY 1px | 150ms | 0 | (0.4, 0, 0.2, 1) | `Button` |
+| Dialog, AlertDialog, Menu: overlay | opacity 0→1 / 1→0 | 100ms | 0 | ease | `OVERLAY_IN/OUT` |
+| Dialog, AlertDialog, Menu: contenuto | opacity + scale .95→1 / 1→.95 | 100ms | 0 | ease | `POPUP_IN/OUT` |
+| Chat (pannello) | slide-in-from-left 100% + fade | 100ms | 0 | ease | `animateIn({ duration: 100, x: -width })` |
+| DashboardSection | fade + translateY 16→0 | 700ms | 0 | **ease** (computed `0.7s enter`; corregge "da confermare" dell'inventario) | `animateIn({ duration: 700, y: 16 })` |
+| KpiCards hero | fade + translateY 8→0 | 500ms | 0 | ease | `animateIn({ duration: 500, y: 8 })` |
+| Highlights (.dash-pill) | fade + translateY 12→0, fill both | 500ms | i × 70ms | ease | `animateIn({ duration: 500, y: 12, delay: stagger(i), fill: "both" })` |
+| .dash-pill pressed | translateY -2px, box-shadow | 200ms | 0 | ease | `transitionDuration: 200` + `CSS_EASING.css` |
+| .dash-cell pressed | scale 1.12 | 150ms | 0 | ease | idem |
+| .dash-bar | scaleY 0→1, origine in basso | 700ms | 0 | (0.2, 0.8, 0.2, 1), both | keyframes + `CSS_EASING.dash` |
+| .dash-gauge | stroke-dashoffset 260→0 | 1000ms | 0 | (0.2, 0.8, 0.2, 1), both | Animated SVG props + `EASING.dash` |
+| AnimatedNumber | 0→valore | 900ms | 0 | 1-(1-p)^3 | `withTiming(…, { easing: Easing.out(Easing.cubic) })` |
+| PeriodPicker slider / pillola | left, width, scale, opacity, shadow | 500ms | 0 | (0.32, 0.72, 0, 1) | `CSS_EASING.period` |
+| PeriodPicker colori | colori | 300ms | 0 | (0.4, 0, 0.2, 1) | |
+| Sankey link | stroke-opacity | 200ms | 0 | (0.4, 0, 0.2, 1) | |
+| Chevron (collassa) | transform | 150ms | 0 | (0.4, 0, 0.2, 1) | |
+| Skeleton, "Sto controllando…" | opacity 1→.5→1, infinito | 2000ms | 0 | (0.4, 0, 0.6, 1) | `PULSE` |
+| Loader2 | rotate 360°, infinito | 1000ms | 0 | linear | `SPIN` |
+| Toast ingresso | translateY -100%→0, opacity 0→1 | 400ms | 0 | ease | `ToastView` |
+| Toast uscita | translateY →-100%, opacity →0 (smontato dopo 200ms) | 400ms | 0 | ease | `ToastView` |
+| Toast swipe-out-up | translateY −100%, opacity →0 | 200ms | 0 | ease-out CSS (0, 0, 0.58, 1) | `ToastView`, soglia 45px o 0.11px/ms |
+| Toast durata | — | 4000ms | | | `tokens.sonner.toastLifetime` |
+| Recharts (grafici non disattivati) | default libreria | ~1500ms | | ease | da fare nei grafici |
+| `prefers-reduced-motion` | dash-bar, dash-gauge, hover: nessuna animazione | | | | da rispettare con `useReducedMotion()` di Reanimated |
+
+## Transizioni di navigazione
+
+- Web: cambio route senza animazione (App Router, nessuna View Transition).
+- Tab: `animation: "none"` in `(tabs)/_layout.tsx`, header e tabBar personalizzati (nessun header nativo).
+- Stack radice: va impostato `animation: "none"` in `src/app/_layout.tsx`, **file protetto**: modifica chiesta all'orchestratore (vedi punti aperti).
+
+## Punti aperti
+
+1. `src/app/_layout.tsx` (protetto) — modifiche proposte: in `<Stack screenOptions>` aggiungere `animation: "none"` (oggi push di `receipt/*` con animazione di sistema); montare un solo `<ToastHost />` dentro `GestureHandlerRootView` (oggi c'è un host nelle tab e uno in `receipt/[id]`); quando c'è expo-blur, avvolgere `<Navigation />` nel target del blur per il backdrop dei dialog.
+2. Struttura: nella web il dettaglio scontrino `/receipts/[id]` sta dentro AppShell (header e bottom nav visibili, voce "Scontrini" attiva); nell'app è uno screen dello stack radice senza header né nav.
+3. Chat: nella web è un Dialog a tutto schermo (slide-in-from-left + fade 100ms) sopra header e nav; nell'app è una tab con la nav visibile.
+4. Font scaling: confermare sul dispositivo il comportamento di Chrome con la dimensione testo di sistema.
+5. Barra di navigazione Android: colore delle icone (chiare/scure) al cambio tema manuale non verificato; se non segue lo schema serve `expo-navigation-bar` o la config `androidNavigationBar`.
+6. Overscroll: `overScrollMode="never"` in `Screen`; Chrome Android ha pull-to-refresh nativo in cima alla pagina, l'app usa `RefreshControl` (aspetto diverso dallo spinner di Chrome).
+7. Toast: un solo toast alla volta (sonner ne impila 3, scala -5% e +14px ciascuno).

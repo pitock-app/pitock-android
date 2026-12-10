@@ -1,33 +1,84 @@
 import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { useState, type ReactNode } from "react";
 import {
-  ActivityIndicator, KeyboardAvoidingView, Pressable, RefreshControl, ScrollView, Text, TextInput,
-  View, type TextInputProps, type TextProps,
+  KeyboardAvoidingView, Pressable, RefreshControl, ScrollView, Text, TextInput, View,
+  type DimensionValue, type StyleProp, type TextInputProps, type TextProps, type TextStyle, type ViewStyle,
 } from "react-native";
+import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { errorMessage } from "@/lib/errors";
 import { capitalize, formatDate } from "@/lib/format";
 import { Icon, type IconName } from "./icons";
-import { RADIUS, useTheme } from "./theme";
+import { PULSE, SPIN, TRANSITION } from "./motion";
+import { useTheme, type Theme } from "./theme";
+import { alpha, em, tokens, type TextSize } from "./tokens";
+
+const { radius, text: TEXT, fontWeight: WEIGHT, shadow } = tokens;
+
+// ---------------------------------------------------------------- testo
 
 type Tone = "text" | "muted" | "danger" | "good" | "warn" | "primary" | "brand";
+const TONE: Record<Tone, keyof Theme> = {
+  text: "foreground", muted: "mutedForeground", danger: "destructive", good: "saving",
+  warn: "ring", primary: "primary", brand: "brand",
+};
 
+/** font-size e line-height della scala Tailwind; fuori scala line-height 1.5 (preflight). */
+export function textStyle(size: number | TextSize = "base"): TextStyle {
+  if (typeof size === "string") return TEXT[size];
+  const named = Object.values(TEXT).find((s) => s.fontSize === size);
+  return named ?? { fontSize: size, lineHeight: size * tokens.lineHeightDefault };
+}
+
+/**
+ * Testo della web: Roboto di sistema (lo stesso che Chrome Android usa per `system-ui`),
+ * pesi numerici, line-height in dp, nessun padding del font e nessuna scala di sistema
+ * (riferimento catturato con testo al 100%, vedi design-system.md).
+ */
 export function Txt({
-  size = 15, bold, tone = "text", style, ...props
-}: TextProps & { size?: number; bold?: boolean; tone?: Tone }) {
+  size = "base", weight, bold, tone = "text", tracking, style, ...props
+}: TextProps & {
+  size?: number | TextSize;
+  weight?: keyof typeof WEIGHT;
+  /** Storico: font-bold. */
+  bold?: boolean;
+  tone?: Tone;
+  tracking?: keyof typeof tokens.tracking;
+}) {
   const t = useTheme();
+  const ts = textStyle(size);
   return (
     <Text
+      allowFontScaling={false}
       {...props}
-      style={[{ color: t[tone], fontSize: size, fontWeight: bold ? "700" : "400" }, style]}
+      style={[
+        ts,
+        {
+          color: t[TONE[tone]] as string,
+          fontWeight: WEIGHT[weight ?? (bold ? "bold" : "normal")],
+          includeFontPadding: false,
+          letterSpacing: tracking ? em(tokens.tracking[tracking], ts.fontSize as number) : undefined,
+        },
+        style,
+      ]}
     />
   );
 }
 
-/** Pagina a scorrimento. `top` aggiunge lo spazio della barra di stato se manca l'intestazione. */
+export const Label = ({ children, style }: { children: ReactNode; style?: StyleProp<TextStyle> }) => (
+  // text-sm leading-none font-medium
+  <Txt size="sm" weight="medium" style={[{ lineHeight: TEXT.sm.fontSize }, style]}>{children}</Txt>
+);
+
+// ---------------------------------------------------------------- pagina
+
+/**
+ * `<main>` della web: pt-6, px max(1rem, safe-area), pb 6rem + safe-area (spazio sotto la
+ * bottom nav fissa). `top` aggiunge la barra di stato quando non c'è l'header dell'app.
+ */
 export function Screen({
-  children, top, onRefresh,
-}: { children: ReactNode; top?: boolean; onRefresh?: () => Promise<unknown> }) {
+  children, top, onRefresh, gap = 24,
+}: { children: ReactNode; top?: boolean; onRefresh?: () => Promise<unknown>; gap?: number }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const [refreshing, setRefreshing] = useState(false);
@@ -40,16 +91,16 @@ export function Screen({
     }
   };
   return (
-    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: t.bg }}>
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: t.background }}>
       <ScrollView
         keyboardShouldPersistTaps="handled"
+        overScrollMode="never"
         contentContainerStyle={{
-          padding: 16,
-          gap: 14,
-          paddingTop: top ? insets.top + 24 : 16,
-          paddingBottom: insets.bottom + 24,
-          paddingLeft: insets.left + 16,
-          paddingRight: insets.right + 16,
+          gap,
+          paddingTop: (top ? insets.top : 0) + 24,
+          paddingBottom: insets.bottom + 96,
+          paddingLeft: Math.max(16, insets.left),
+          paddingRight: Math.max(16, insets.right),
         }}
         refreshControl={
           onRefresh ? (
@@ -63,95 +114,319 @@ export function Screen({
   );
 }
 
+/** Padding inferiore delle liste che non usano Screen (FlatList): come `<main>`. */
+export function useContentInsets() {
+  const insets = useSafeAreaInsets();
+  return { paddingTop: 24, paddingBottom: insets.bottom + 96, paddingLeft: Math.max(16, insets.left), paddingRight: Math.max(16, insets.right) };
+}
+
+// ---------------------------------------------------------------- card
+
+/** `ring-1 ring-foreground/10`: anello esterno di 1px, non un bordo. */
+export const ring = (color: string, width = 1) => `0 0 0 ${width}px ${color}`;
+
+/**
+ * Card della web: bg-card, ring-1 foreground/10, rounded-xl, py e gap = --card-spacing
+ * (16, `size="sm"` 12), testo text-sm. Header e contenuto con px = --card-spacing.
+ */
 export function Card({
-  title, hint, children,
-}: { title?: string; hint?: string; children?: ReactNode }) {
+  title, hint, description, action, footer, size = "default", children, style,
+}: {
+  title?: string;
+  /** Storico: CardDescription. */
+  hint?: string;
+  description?: string;
+  action?: ReactNode;
+  footer?: ReactNode;
+  size?: "default" | "sm";
+  children?: ReactNode;
+  style?: StyleProp<ViewStyle>;
+}) {
   const t = useTheme();
+  const s = size === "sm" ? 12 : 16;
+  const desc = description ?? hint;
   return (
     <View
-      style={{
-        backgroundColor: t.card, borderColor: t.border, borderWidth: 1,
-        borderRadius: RADIUS.card, padding: 16, gap: 12, elevation: 1,
-        shadowColor: "#0f172a", shadowOpacity: 0.05, shadowRadius: 3, shadowOffset: { width: 0, height: 1 },
-      }}
+      style={[
+        {
+          backgroundColor: t.card, borderRadius: radius.xl, paddingTop: s, paddingBottom: footer ? 0 : s,
+          gap: s, overflow: "hidden", boxShadow: ring(alpha(t.foreground, 0.1)),
+        },
+        style,
+      ]}
     >
-      {title ? <Txt size={17} style={{ fontWeight: "600" }} accessibilityRole="header">{title}</Txt> : null}
-      {hint ? <Txt tone="muted" size={14}>{hint}</Txt> : null}
-      {children}
+      {title || desc || action ? (
+        <View style={{ paddingHorizontal: s, flexDirection: "row", gap: 4, alignItems: "flex-start" }}>
+          <View style={{ flex: 1, gap: 4 }}>
+            {title ? (
+              // text-base leading-snug font-medium (sm: text-sm)
+              <Txt
+                size={size === "sm" ? "sm" : "base"} weight="medium" accessibilityRole="header"
+                style={{ lineHeight: (size === "sm" ? 14 : 16) * tokens.leading.snug, color: t.cardForeground }}
+              >
+                {title}
+              </Txt>
+            ) : null}
+            {desc ? <Txt size="sm" tone="muted">{desc}</Txt> : null}
+          </View>
+          {action}
+        </View>
+      ) : null}
+      {children ? <View style={{ paddingHorizontal: s, gap: s }}>{children}</View> : null}
+      {footer ? (
+        <View
+          style={{
+            backgroundColor: alpha(t.muted, 0.5), borderTopWidth: 1, borderTopColor: t.border, padding: s,
+            flexDirection: "row", alignItems: "center",
+          }}
+        >
+          {footer}
+        </View>
+      ) : null}
     </View>
   );
 }
 
+// ---------------------------------------------------------------- pulsanti
+
+export type ButtonVariant = "default" | "outline" | "secondary" | "ghost" | "destructive" | "link";
+export type ButtonSize = "default" | "xs" | "sm" | "lg" | "icon" | "icon-xs" | "icon-sm" | "icon-lg";
+
+// h, px, gap, raggio, testo, icona: classi di buttonVariants.size
+const SIZE: Record<ButtonSize, { h: number; px: number; gap: number; r: number; text: number | TextSize; icon: number }> = {
+  default: { h: 32, px: 10, gap: 6, r: radius.lg, text: "sm", icon: 16 },
+  xs: { h: 24, px: 8, gap: 4, r: Math.min(radius.md, 10), text: "xs", icon: 12 },
+  sm: { h: 28, px: 10, gap: 4, r: Math.min(radius.md, 12), text: 12.8, icon: 14 },
+  lg: { h: 36, px: 10, gap: 6, r: radius.lg, text: "sm", icon: 16 },
+  icon: { h: 32, px: 0, gap: 0, r: radius.lg, text: "sm", icon: 16 },
+  "icon-xs": { h: 24, px: 0, gap: 0, r: Math.min(radius.md, 10), text: "sm", icon: 12 },
+  "icon-sm": { h: 28, px: 0, gap: 0, r: Math.min(radius.md, 12), text: "sm", icon: 16 },
+  "icon-lg": { h: 36, px: 0, gap: 0, r: radius.lg, text: "sm", icon: 16 },
+};
+
+function buttonLook(t: Theme, variant: ButtonVariant, brand: boolean) {
+  const dark = t.scheme === "dark";
+  if (brand) return { bg: t.brand, fg: t.brandForeground, border: "transparent" };
+  switch (variant) {
+    case "default": return { bg: t.primary, fg: t.primaryForeground, border: "transparent" };
+    case "outline": return dark
+      ? { bg: alpha(t.input, 0.3), fg: t.foreground, border: t.input }
+      : { bg: t.background, fg: t.foreground, border: t.border };
+    case "secondary": return { bg: t.secondary, fg: t.secondaryForeground, border: "transparent" };
+    case "ghost": return { bg: "transparent", fg: t.foreground, border: "transparent" };
+    case "destructive": return { bg: alpha(t.destructive, dark ? 0.2 : 0.1), fg: t.destructive, border: "transparent" };
+    case "link": return { bg: "transparent", fg: t.primary, border: "transparent" };
+  }
+}
+
+const LEGACY: Record<"primary" | "brand" | "secondary" | "danger", { variant: ButtonVariant; brand?: boolean }> = {
+  primary: { variant: "default" }, brand: { variant: "default", brand: true },
+  secondary: { variant: "outline" }, danger: { variant: "destructive" },
+};
+
 /**
- * Pulsanti del sito: `primary` inchiostro, `brand` ambra (azioni principali), `secondary`
- * con bordo, `danger` rosso tenue.
+ * Button della web (base-ui + cva). Pressed = `active:translate-y-px` con `transition-all`
+ * 150ms; niente hover né ripple (touch). Disabled: opacità 0.5. `brand` = classi
+ * `bg-brand text-brand-foreground` usate dalla web per le azioni principali.
+ * Quasi tutti i pulsanti della web hanno `h-11`: passare `style={{ height: 44 }}`.
+ * API storica: `title` + `kind` (altezza 44).
  */
 export function Button({
-  title, onPress, kind = "primary", busy, disabled,
+  title, children, icon, iconRight, onPress, variant: v, size = "default", brand: b, kind, busy, disabled,
+  style, textStyle: ts, accessibilityLabel,
 }: {
-  title: string;
+  title?: string;
+  children?: ReactNode;
+  icon?: IconName;
+  iconRight?: IconName;
   onPress: () => void;
-  kind?: "primary" | "brand" | "secondary" | "danger";
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  brand?: boolean;
+  /** Storico. */
+  kind?: keyof typeof LEGACY;
   busy?: boolean;
   disabled?: boolean;
+  style?: StyleProp<ViewStyle>;
+  textStyle?: StyleProp<TextStyle>;
+  accessibilityLabel?: string;
 }) {
   const t = useTheme();
+  const [pressed, setPressed] = useState(false);
+  const legacy = kind ? LEGACY[kind] : title !== undefined && !v ? LEGACY.primary : undefined;
+  const variant = v ?? legacy?.variant ?? "default";
+  const look = buttonLook(t, variant, b ?? legacy?.brand ?? false);
+  const sz = SIZE[size];
   const off = Boolean(busy || disabled);
-  const look = {
-    primary: { bg: t.primary, fg: t.onPrimary, border: t.primary },
-    brand: { bg: t.brand, fg: t.onBrand, border: t.brand },
-    secondary: { bg: t.card, fg: t.text, border: t.border },
-    danger: { bg: t.dangerSoft, fg: t.danger, border: t.dangerSoft },
-  }[kind];
+  const label = title ?? children;
+  const iconOf = (name: IconName) => <Icon name={name} size={sz.icon} color={look.fg} />;
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled: off, busy: Boolean(busy) }}
       disabled={off}
       onPress={onPress}
-      style={({ pressed }) => ({
-        minHeight: 48, borderRadius: RADIUS.control, paddingHorizontal: 16, paddingVertical: 10,
-        alignItems: "center", justifyContent: "center", backgroundColor: look.bg,
-        borderWidth: 1, borderColor: look.border, opacity: off ? 0.5 : pressed ? 0.8 : 1,
-      })}
+      onPressIn={() => setPressed(true)}
+      onPressOut={() => setPressed(false)}
+      style={[{ height: legacy ? 44 : sz.h, minWidth: sz.px ? undefined : sz.h }, style]}
     >
-      {busy ? (
-        <ActivityIndicator color={look.fg} />
-      ) : (
-        <Text style={{ color: look.fg, fontWeight: "500", fontSize: 15, textAlign: "center" }}>
-          {title}
-        </Text>
-      )}
+      <Animated.View
+        style={[
+          {
+            flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: sz.gap,
+            paddingHorizontal: sz.px, borderRadius: sz.r, borderWidth: 1, borderColor: look.border,
+            backgroundColor: look.bg, opacity: off ? tokens.opacity.disabled : 1,
+            transform: [{ translateY: pressed ? 1 : 0 }],
+          },
+          TRANSITION.all,
+        ]}
+      >
+        {busy ? <Spinner size={sz.icon} color={look.fg} /> : icon ? iconOf(icon) : null}
+        {typeof label === "string" ? (
+          <Txt
+            size={sz.text} weight="medium" numberOfLines={1}
+            style={[{ color: look.fg, textDecorationLine: variant === "link" ? "none" : undefined }, ts]}
+          >
+            {label}
+          </Txt>
+        ) : (
+          label
+        )}
+        {iconRight ? iconOf(iconRight) : null}
+      </Animated.View>
     </Pressable>
   );
 }
 
-export function Field({ label, ...props }: TextInputProps & { label: string }) {
+// ---------------------------------------------------------------- campi
+
+/**
+ * Input e Textarea della web: border-input, rounded-lg, px-2.5, text-base, bg trasparente
+ * (dark input/30). Focus: border-ring + anello 3px ring/50. Errore (`invalid`): border
+ * destructive + anello 3px destructive/20 (dark /50 e /40). Il colore del bordo ha
+ * `transition-colors` 150ms, l'anello no.
+ */
+export function Input({
+  invalid, height = 32, style, inputStyle, onFocus, onBlur, editable = true, multiline, ...props
+}: TextInputProps & {
+  invalid?: boolean;
+  /** h-8 di default; la web usa quasi sempre h-11 (44). */
+  height?: number;
+  style?: StyleProp<ViewStyle>;
+  inputStyle?: StyleProp<TextStyle>;
+}) {
   const t = useTheme();
+  const dark = t.scheme === "dark";
+  const [focus, setFocus] = useState(false);
+  const border = invalid ? (dark ? alpha(t.destructive, 0.5) : t.destructive) : focus ? t.ring : t.input;
+  const ringColor = invalid ? alpha(t.destructive, dark ? 0.4 : 0.2) : focus ? alpha(t.ring, 0.5) : undefined;
   return (
-    <View style={{ gap: 4, flexGrow: 1, flexBasis: 100 }}>
-      <Txt size={14} style={{ fontWeight: "500" }}>{label}</Txt>
+    <Animated.View
+      style={[
+        {
+          minHeight: multiline ? 64 : height, height: multiline ? undefined : height, borderWidth: 1, borderColor: border,
+          borderRadius: radius.lg, overflow: "hidden",
+          backgroundColor: !editable ? alpha(t.input, dark ? 0.8 : 0.5) : dark ? alpha(t.input, 0.3) : "transparent",
+          opacity: editable ? 1 : tokens.opacity.disabled, boxShadow: ringColor ? ring(ringColor, 3) : undefined,
+        },
+        TRANSITION.colors,
+        style,
+      ]}
+    >
       <TextInput
-        accessibilityLabel={label}
-        placeholderTextColor={t.muted}
+        allowFontScaling={false}
+        placeholderTextColor={t.mutedForeground}
+        cursorColor={t.foreground}
+        underlineColorAndroid="transparent"
+        editable={editable}
+        multiline={multiline}
         {...props}
-        style={{
-          minHeight: 48, borderWidth: 1, borderColor: t.input, borderRadius: RADIUS.control,
-          paddingHorizontal: 12, paddingVertical: 10, color: t.text, backgroundColor: t.card,
-          fontSize: 16, textAlignVertical: props.multiline ? "top" : "center",
-        }}
+        onFocus={(e) => { setFocus(true); onFocus?.(e); }}
+        onBlur={(e) => { setFocus(false); onBlur?.(e); }}
+        style={[
+          TEXT.base,
+          {
+            flex: 1, color: t.foreground, includeFontPadding: false, paddingHorizontal: 10,
+            paddingVertical: multiline ? 8 : 4, textAlignVertical: multiline ? "top" : "center",
+          },
+          inputStyle,
+        ]}
       />
+    </Animated.View>
+  );
+}
+
+/** Label + Input h-11 in colonna con gap-1.5, come i form della web. */
+export function Field({ label, invalid, ...props }: TextInputProps & { label: string; invalid?: boolean }) {
+  return (
+    <View style={{ gap: 6, flexGrow: 1, flexBasis: 100 }}>
+      <Label>{label}</Label>
+      <Input accessibilityLabel={label} height={44} invalid={invalid} {...props} />
     </View>
   );
 }
 
 export const Row = ({ children }: { children: ReactNode }) => (
-  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, alignItems: "flex-end" }}>
+  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, alignItems: "flex-end" }}>
     {children}
   </View>
 );
 
-/** Scelta singola. Con `none` si può anche non scegliere niente. */
+// ---------------------------------------------------------------- tabs
+
+/**
+ * TabsList + TabsTrigger della web (variant default): contenitore bg-muted h-8 p-[3px]
+ * rounded-lg; voce attiva bg-background (dark: input/30 con bordo input) + shadow-sm,
+ * testo text-sm font-medium.
+ */
+export function Tabs<T extends string>({
+  value, options, labels, onChange, style,
+}: {
+  value: T;
+  options: readonly T[];
+  labels?: Partial<Record<T, string>>;
+  onChange: (value: T) => void;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const t = useTheme();
+  const dark = t.scheme === "dark";
+  return (
+    <View
+      accessibilityRole="tablist"
+      style={[{ flexDirection: "row", height: 32, padding: 3, borderRadius: radius.lg, backgroundColor: t.muted, alignSelf: "flex-start" }, style]}
+    >
+      {options.map((o) => {
+        const on = o === value;
+        return (
+          <Pressable
+            key={o} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onChange(o)}
+            style={{ flexGrow: 1, height: 25 }}
+          >
+            <Animated.View
+              style={[
+                {
+                  flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 6, paddingVertical: 2,
+                  borderRadius: radius.md, borderWidth: 1,
+                  borderColor: on && dark ? t.input : "transparent",
+                  backgroundColor: on ? (dark ? alpha(t.input, 0.3) : t.background) : "transparent",
+                  boxShadow: on ? shadow.sm : undefined,
+                },
+                TRANSITION.all,
+              ]}
+            >
+              <Txt size="sm" weight="medium" tone={on ? "text" : "muted"} numberOfLines={1}>
+                {labels?.[o] ?? o}
+              </Txt>
+            </Animated.View>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Scelta singola (storico). Con `none` si può anche non scegliere niente. */
 export function Choice<T extends string>({
   label, options, value, onChange, none, labels, hideLabel,
 }: {
@@ -167,11 +442,12 @@ export function Choice<T extends string>({
   const t = useTheme();
   const all: (T | null)[] = none ? [null, ...options] : [...options];
   return (
-    <View style={{ gap: 4 }}>
-      {hideLabel ? null : <Txt size={14} style={{ fontWeight: "500" }}>{label}</Txt>}
+    <View style={{ gap: 6 }}>
+      {hideLabel ? null : <Label>{label}</Label>}
       <ScrollView
         horizontal
-        style={{ backgroundColor: t.soft, borderRadius: 999, flexGrow: 0 }}
+        overScrollMode="never"
+        style={{ backgroundColor: t.muted, borderRadius: radius.full, flexGrow: 0 }}
         showsHorizontalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         accessibilityRole="radiogroup"
@@ -188,12 +464,11 @@ export function Choice<T extends string>({
               hitSlop={4}
               onPress={() => onChange(option)}
               style={{
-                minHeight: 40, justifyContent: "center", paddingHorizontal: 16, borderRadius: 999,
-                backgroundColor: selected ? t.card : "transparent",
-                elevation: selected ? 1 : 0,
+                minHeight: 36, justifyContent: "center", paddingHorizontal: 12, borderRadius: radius.full,
+                backgroundColor: selected ? t.card : "transparent", boxShadow: selected ? shadow.sm : undefined,
               }}
             >
-              <Txt size={15} tone={selected ? "text" : "muted"} style={{ fontWeight: selected ? "600" : "400" }}>
+              <Txt size="sm" weight="medium" tone={selected ? "text" : "muted"}>
                 {option === null ? none : (labels?.[option] ?? capitalize(option))}
               </Txt>
             </Pressable>
@@ -221,23 +496,23 @@ export function DateField({
   };
   const t = useTheme();
   return (
-    <View style={{ gap: 4, flexGrow: 1, flexBasis: 140 }}>
-      <Txt size={14} style={{ fontWeight: "500" }}>{label}</Txt>
+    <View style={{ gap: 6, flexGrow: 1, flexBasis: 140 }}>
+      <Label>{label}</Label>
       {/* Come il campo data del sito: aspetto da campo di testo, il calendario si apre al tocco. */}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${label}: ${value ? formatDate(`${value}T12:00:00Z`) : "nessuna data"}`}
         onPress={open}
         style={{
-          minHeight: 48, borderWidth: 1, borderColor: t.input, borderRadius: RADIUS.control,
-          paddingHorizontal: 12, backgroundColor: t.card, flexDirection: "row",
+          height: 44, borderWidth: 1, borderColor: t.input, borderRadius: radius.lg, paddingHorizontal: 10,
+          backgroundColor: t.scheme === "dark" ? alpha(t.input, 0.3) : "transparent", flexDirection: "row",
           alignItems: "center", justifyContent: "space-between",
         }}
       >
-        <Txt size={16} tone={value ? "text" : "muted"}>
+        <Txt tone={value ? "text" : "muted"}>
           {value ? formatDate(`${value}T12:00:00Z`) : "Scegli la data"}
         </Txt>
-        <Icon name="calendar" size={18} color={t.text} />
+        <Icon name="calendar" size={16} color={t.foreground} />
       </Pressable>
       {clearable && value ? (
         <Button kind="secondary" title="Togli la data" onPress={() => onChange("")} />
@@ -246,28 +521,70 @@ export function DateField({
   );
 }
 
-export const Loading = ({ label = "Caricamento…" }: { label?: string }) => {
-  const t = useTheme();
-  return (
-    <View style={{ padding: 32, gap: 12, alignItems: "center" }} accessibilityLiveRegion="polite">
-      <ActivityIndicator color={t.primary} size="large" />
-      <Txt tone="muted">{label}</Txt>
-    </View>
-  );
-};
+// ---------------------------------------------------------------- stati
 
+/** Loader2 con animate-spin (1s linear infinite). */
+export const Spinner = ({ size = 16, color }: { size?: number; color: string }) => (
+  <Animated.View style={[{ width: size, height: size }, SPIN]}>
+    <Icon name="loader-circle" size={size} color={color} />
+  </Animated.View>
+);
+
+/** Skeleton della web: bg-muted, rounded-md, animate-pulse. */
+export function Skeleton({
+  width = "100%", height, radius: r = radius.md, style,
+}: { width?: DimensionValue; height: number; radius?: number; style?: StyleProp<ViewStyle> }) {
+  const t = useTheme();
+  return <Animated.View style={[{ width, height, borderRadius: r, backgroundColor: t.muted }, PULSE, style]} />;
+}
+
+/** `(app)/loading.tsx` della web: titolo, sottotitolo e due blocchi. */
+export const Loading = ({ label = "Caricamento…" }: { label?: string }) => (
+  <View accessibilityRole="progressbar" accessibilityLabel={label} accessibilityLiveRegion="polite" style={{ gap: 16 }}>
+    <Skeleton width={192} height={32} />
+    <Skeleton width={288} height={16} style={{ maxWidth: "100%" }} />
+    <Skeleton height={160} radius={radius.xl} />
+    <Skeleton height={160} radius={radius.xl} />
+  </View>
+);
+
+/** Errore in linea: `text-destructive text-sm`. */
 export const ErrorText = ({ error }: { error: unknown }) =>
   error ? (
-    <Txt tone="danger" accessibilityRole="alert" accessibilityLiveRegion="polite">
+    <Txt size="sm" tone="danger" accessibilityRole="alert" accessibilityLiveRegion="polite">
       {typeof error === "string" ? error : errorMessage(error)}
     </Txt>
   ) : null;
 
+/**
+ * ErrorState della web: riquadro border-destructive/30 rounded-xl px-6 py-12, icona in
+ * cerchio destructive/10, titolo text-lg semibold, testo muted text-sm, "Riprova" outline h-11.
+ */
+export function ErrorState({
+  title = "Qualcosa è andato storto", description, onRetry,
+}: { title?: string; description?: string; onRetry?: () => void }) {
+  const t = useTheme();
+  return (
+    <View
+      accessibilityRole="alert"
+      style={{
+        borderWidth: 1, borderColor: alpha(t.destructive, 0.3), borderRadius: radius.xl, paddingHorizontal: 24,
+        paddingVertical: 48, gap: 12, alignItems: "center", justifyContent: "center",
+      }}
+    >
+      <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: alpha(t.destructive, 0.1), alignItems: "center", justifyContent: "center" }}>
+        <Icon name="triangle-alert" size={24} color={t.destructive} />
+      </View>
+      <Txt size="lg" weight="semibold" accessibilityRole="header" style={{ textAlign: "center" }}>{title}</Txt>
+      {description ? <Txt size="sm" tone="muted" style={{ textAlign: "center", maxWidth: 384 }}>{description}</Txt> : null}
+      {onRetry ? <Button variant="outline" icon="rotate-cw" style={{ height: 44 }} onPress={onRetry}>Riprova</Button> : null}
+    </View>
+  );
+}
+
+/** Storico: errore con "Riprova" (testo dell'errore reale come descrizione). */
 export const ErrorCard = ({ error, retry }: { error: unknown; retry: () => unknown }) => (
-  <Card>
-    <ErrorText error={error} />
-    <Button kind="secondary" title="Riprova" onPress={() => void retry()} />
-  </Card>
+  <ErrorState description={typeof error === "string" ? error : errorMessage(error)} onRetry={() => void retry()} />
 );
 
 /** Riga con testo a sinistra e valore a destra; si può premere se c'è `onPress`. */
@@ -282,76 +599,97 @@ export function Line({
       disabled={!onPress}
       onPress={onPress}
       style={{
-        flexDirection: "row", gap: 12, alignItems: "center", minHeight: onPress ? 48 : 0,
+        flexDirection: "row", gap: 12, alignItems: "center", minHeight: onPress ? 44 : 0,
         paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: t.border,
       }}
     >
       <View style={{ flex: 1 }}>
-        <Txt>{title}</Txt>
-        {detail ? <Txt size={13} tone="muted">{detail}</Txt> : null}
+        <Txt size="sm">{title}</Txt>
+        {detail ? <Txt size="xs" tone="muted">{detail}</Txt> : null}
       </View>
-      {value ? <Txt bold tone={tone}>{value}</Txt> : null}
-      {onPress ? <Txt tone="muted">›</Txt> : null}
+      {value ? <Txt size="sm" weight="semibold" tone={tone}>{value}</Txt> : null}
+      {onPress ? <Icon name="chevron-right" size={16} color={t.mutedForeground} /> : null}
     </Pressable>
   );
 }
 
-/** Titolo e descrizione in cima a ogni pagina, come PageHeader del sito. */
-export const PageHeader = ({ title, description }: { title: string; description?: string }) => (
-  <View style={{ gap: 4, marginBottom: 4 }}>
-    <Txt size={26} bold accessibilityRole="header">{title}</Txt>
-    {description ? <Txt tone="muted" size={15}>{description}</Txt> : null}
+/**
+ * PageHeader della web: h1 text-2xl font-bold tracking-tight, descrizione muted text-sm mt-1,
+ * azioni a destra (gap-2). Il mb-6 della web è il `gap` di Screen.
+ */
+export const PageHeader = ({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) => (
+  <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", gap: 16 }}>
+    <View>
+      <Txt size="2xl" weight="bold" tracking="tight" accessibilityRole="header">{title}</Txt>
+      {description ? <Txt size="sm" tone="muted" style={{ marginTop: 4 }}>{description}</Txt> : null}
+    </View>
+    {actions ? <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>{actions}</View> : null}
   </View>
 );
 
-/** Etichetta piccola: `brand` piena (es. "Pronto"), `outline` con bordo, `danger` per gli errori. */
+export type BadgeVariant = "default" | "secondary" | "destructive" | "outline" | "ghost" | "brand";
+
+/**
+ * Badge della web: h-5, rounded-4xl, bordo 1 trasparente, px-2 py-0.5, text-xs font-medium,
+ * icona 12. `brand` = `bg-brand text-brand-foreground` (StatusBadge "estratto").
+ * API storica: `kind` brand/outline/danger (default outline).
+ */
 export function Badge({
-  label, kind = "outline", icon,
-}: { label: string; kind?: "brand" | "outline" | "danger"; icon?: IconName }) {
+  label, variant, kind = "outline", icon, spin,
+}: {
+  label: string;
+  variant?: BadgeVariant;
+  kind?: "brand" | "outline" | "danger";
+  icon?: IconName;
+  /** Icona Loader2 animate-spin (stato "in elaborazione"). */
+  spin?: boolean;
+}) {
   const t = useTheme();
+  const v: BadgeVariant = variant ?? (kind === "danger" ? "destructive" : kind);
   const look = {
-    brand: { bg: t.brand, fg: t.onBrand, border: t.brand },
-    outline: { bg: "transparent", fg: t.text, border: t.border },
-    danger: { bg: "transparent", fg: t.danger, border: t.danger },
-  }[kind];
+    default: { bg: t.primary, fg: t.primaryForeground, border: "transparent" },
+    secondary: { bg: t.secondary, fg: t.secondaryForeground, border: "transparent" },
+    destructive: { bg: alpha(t.destructive, t.scheme === "dark" ? 0.2 : 0.1), fg: t.destructive, border: "transparent" },
+    outline: { bg: "transparent", fg: t.foreground, border: t.border },
+    ghost: { bg: "transparent", fg: t.foreground, border: "transparent" },
+    brand: { bg: t.brand, fg: t.brandForeground, border: "transparent" },
+  }[v];
   return (
     <View
       style={{
-        flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start",
-        borderRadius: 999, borderWidth: 1, borderColor: look.border, backgroundColor: look.bg,
-        paddingHorizontal: 8, paddingVertical: 2,
+        flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, alignSelf: "flex-start",
+        height: 20, borderRadius: radius["4xl"], borderWidth: 1, borderColor: look.border, backgroundColor: look.bg,
+        paddingHorizontal: 8, paddingVertical: 2, overflow: "hidden",
       }}
     >
-      {icon ? <Icon name={icon} size={12} color={look.fg} /> : null}
-      <Text style={{ color: look.fg, fontSize: 12, fontWeight: "500" }}>{label}</Text>
+      {spin ? <Spinner size={12} color={look.fg} /> : icon ? <Icon name={icon} size={12} color={look.fg} /> : null}
+      <Txt size="xs" weight="medium" numberOfLines={1} style={{ color: look.fg }}>{label}</Txt>
     </View>
   );
 }
 
-/** Stato vuoto del sito: riquadro tratteggiato, icona in un cerchio, titolo, testo e azione. */
+/**
+ * EmptyState della web: bordo tratteggiato rounded-xl px-6 py-12 gap-3, icona 24 in cerchio
+ * bg-muted 48, titolo text-lg semibold, testo muted text-sm max-w-sm, azione.
+ */
 export function EmptyState({
   icon, title, description, action,
-}: { icon: IconName; title: string; description?: string; action?: ReactNode }) {
+}: { icon?: IconName; title: string; description?: string; action?: ReactNode }) {
   const t = useTheme();
   return (
     <View
       style={{
-        borderWidth: 1, borderStyle: "dashed", borderColor: t.border, borderRadius: RADIUS.card,
-        padding: 24, gap: 10, alignItems: "center",
+        borderWidth: 1, borderStyle: "dashed", borderColor: t.border, borderRadius: radius.xl,
+        paddingHorizontal: 24, paddingVertical: 48, gap: 12, alignItems: "center", justifyContent: "center",
       }}
     >
-      <View
-        style={{
-          width: 48, height: 48, borderRadius: 24, backgroundColor: t.soft, alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        <Icon name={icon} size={22} color={t.muted} />
-      </View>
-      <Txt bold size={17} style={{ textAlign: "center" }}>{title}</Txt>
-      {description ? (
-        <Txt tone="muted" style={{ textAlign: "center" }}>{description}</Txt>
+      {icon ? (
+        <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: t.muted, alignItems: "center", justifyContent: "center" }}>
+          <Icon name={icon} size={24} color={t.mutedForeground} />
+        </View>
       ) : null}
+      <Txt size="lg" weight="semibold" accessibilityRole="header" style={{ textAlign: "center" }}>{title}</Txt>
+      {description ? <Txt size="sm" tone="muted" style={{ textAlign: "center", maxWidth: 384 }}>{description}</Txt> : null}
       {action}
     </View>
   );

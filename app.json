@@ -9,6 +9,7 @@
     ],
     "orientation": "default",
     "userInterfaceStyle": "automatic",
+    "backgroundColor": "#f8fafc",
     "android": {
       "package": "app.pitock",
       "versionCode": 1,

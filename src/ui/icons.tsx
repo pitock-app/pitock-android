@@ -1,105 +1,40 @@
+import { createElement, type ComponentType } from "react";
 import type { ColorValue } from "react-native";
-import Svg, { Circle, Path, Rect } from "react-native-svg";
+import Svg, { Circle, Ellipse, Line, Path, Polygon, Polyline, Rect } from "react-native-svg";
+import { LUCIDE, type LucideName, type LucideNode } from "./lucide";
 
-type Shape = string | { c: [number, number, number] } | { r: [number, number, number, number, number] };
+/** Nomi storici dell'app -> icona lucide della web. */
+const ALIAS = {
+  dashboard: "layout-dashboard",
+  chat: "message-circle",
+  user: "user-round",
+  logout: "log-out",
+  flask: "flask-conical",
+  chevron: "chevron-right",
+  check: "circle-check",
+  refresh: "refresh-cw",
+  external: "external-link",
+  warning: "triangle-alert",
+  alert: "circle-alert",
+  chart: "chart-line",
+} as const satisfies Record<string, LucideName>;
 
-/** Le icone lucide del sito (viewBox 24, tratto 2), ridisegnate con react-native-svg. */
-const ICONS = {
-  dashboard: [
-    { r: [3, 3, 7, 9, 1] }, { r: [14, 3, 7, 5, 1] }, { r: [14, 12, 7, 9, 1] }, { r: [3, 16, 7, 5, 1] },
-  ],
-  chat: ["M7.9 20A9 9 0 1 0 4 16.1L2 22Z"],
-  plus: ["M5 12h14", "M12 5v14"],
-  receipt: [
-    "M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z",
-    "M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8",
-    "M12 17.5v-11",
-  ],
-  landmark: ["M3 22h18", "M6 18v-7", "M10 18v-7", "M14 18v-7", "M18 18v-7", "M12 2l8 5H4z"],
-  user: [{ c: [12, 8, 5] }, "M20 21a8 8 0 0 0-16 0"],
-  calendar: [{ r: [3, 4, 18, 18, 2] }, "M16 2v4", "M8 2v4", "M3 10h18"],
-  camera: [
-    "M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z",
-    { c: [12, 13, 3] },
-  ],
-  file: [
-    "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z",
-    "M14 2v4a2 2 0 0 0 2 2h4",
-  ],
-  pencil: [
-    "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z",
-    "m15 5 4 4",
-  ],
-  search: [{ c: [11, 11, 8] }, "m21 21-4.3-4.3"],
-  upload: ["M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", "m17 8-5-5-5 5", "M12 3v12"],
-  trash: ["M3 6h18", "M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6", "M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"],
-  "arrow-left": ["m12 19-7-7 7-7", "M19 12H5"],
-  send: ["M22 2 11 13", "m22 2-7 20-4-9-9-4Z"],
-  image: [{ r: [3, 3, 18, 18, 2] }, { c: [9, 9, 2] }, "m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"],
-  logout: ["M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4", "m16 17 5-5-5-5", "M21 12H9"],
-  moon: ["M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"],
-  sun: [{ c: [12, 12, 4] }, "M12 2v2", "M12 20v2", "m4.93 4.93 1.41 1.41", "m17.66 17.66 1.41 1.41", "M2 12h2", "M20 12h2", "m6.34 17.66-1.41 1.41", "m19.07 4.93-1.41 1.41"],
-  key: [
-    "M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z",
-    { c: [16.5, 7.5, 0.5] },
-  ],
-  flask: ["M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2", "M8.5 2h7", "M7 16h10"],
-  bot: ["M12 8V4H8", { r: [4, 8, 16, 12, 2] }, "M2 14h2", "M20 14h2", "M15 13v2", "M9 13v2"],
-  chevron: ["m9 18 6-6-6-6"],
-  inbox: [
-    "M22 12h-6l-2 3h-4l-2-3H2",
-    "M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z",
-  ],
-  check: [{ c: [12, 12, 10] }, "m9 12 2 2 4-4"],
-  refresh: [
-    "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8", "M21 3v5h-5",
-    "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16", "M8 16H3v5",
-  ],
-  external: ["M15 3h6v6", "M10 14 21 3", "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"],
-  warning: ["m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3", "M12 9v4", "M12 17h.01"],
-  alert: [{ c: [12, 12, 10] }, "M12 8v4", "M12 16h.01"],
-  wallet: [
-    "M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1",
-    "M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4",
-  ],
-  sparkles: [
-    "M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z",
-  ],
-  chart: ["M3 3v16a2 2 0 0 0 2 2h16", "M7 16l4-4 3 3 5-6"],
-  scale: ["M12 3v18", "M3 7h18", "m5 7-3 8a4 4 0 0 0 6 0Z", "m19 7-3 8a4 4 0 0 0 6 0Z"],
-  package: [
-    "M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z",
-    "M12 22V12", "m3.3 7 8.7 5 8.7-5",
-  ],
-  store: [
-    "m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7",
-    "M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8",
-    "M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4", "M2 7h20", "M22 7v3a2 2 0 0 1-2 2 2 2 0 0 1-2-2 2 2 0 0 1-2 2 2 2 0 0 1-2-2 2 2 0 0 1-2 2 2 2 0 0 1-2-2 2 2 0 0 1-2 2 2 2 0 0 1-2-2V7",
-  ],
-  crown: [
-    "M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z",
-    "M5 21h14",
-  ],
-  clock: [{ c: [12, 12, 10] }, "M12 6v6l4 2"],
-} satisfies Record<string, Shape[]>;
+export type IconName = LucideName | keyof typeof ALIAS;
 
-export type IconName = keyof typeof ICONS;
+// I nodi lucide portano gli attributi SVG giusti per ciascun tag: il tipo comune basta.
+const TAGS = { path: Path, circle: Circle, rect: Rect, line: Line, polyline: Polyline, polygon: Polygon, ellipse: Ellipse } as unknown as Record<LucideNode[0], ComponentType<Record<string, unknown>>>;
 
+/**
+ * Icone lucide-react della web, stessi nodi SVG (src/ui/lucide.ts, generato).
+ * Default lucide: 24, stroke 2, linecap e linejoin round, fill none. `size-4` = 16, `size-5` = 20.
+ */
 export function Icon({
-  name, size = 20, color, strokeWidth = 2,
+  name, size = 24, color, strokeWidth = 2,
 }: { name: IconName; size?: number; color: ColorValue; strokeWidth?: number }) {
-  const stroke = { fill: "none", stroke: color, strokeWidth, strokeLinecap: "round", strokeLinejoin: "round" } as const;
+  const nodes = LUCIDE[name in ALIAS ? ALIAS[name as keyof typeof ALIAS] : (name as LucideName)];
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
-      {(ICONS[name] as Shape[]).map((s, i) =>
-        typeof s === "string" ? (
-          <Path key={i} d={s} {...stroke} />
-        ) : "c" in s ? (
-          <Circle key={i} cx={s.c[0]} cy={s.c[1]} r={s.c[2]} {...stroke} />
-        ) : (
-          <Rect key={i} x={s.r[0]} y={s.r[1]} width={s.r[2]} height={s.r[3]} rx={s.r[4]} {...stroke} />
-        ),
-      )}
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+      {nodes.map(([tag, attrs], i) => createElement(TAGS[tag], { key: i, ...attrs }))}
     </Svg>
   );
 }

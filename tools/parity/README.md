@@ -12,3 +12,4 @@ Contesto: 412x915, dsf 2.625, isMobile, hasTouch, it-IT, Europe/Rome. Output in 
 - `node pixelmatch.mjs a.png b.png diff.png [--masks m.json] [--threshold 0.1]` stampa % pixel diversi; `--selftest`. Maschere: `[[x,y,w,h],...]` in px immagine.
 
 Font Android: di default `capture.mjs` e `global.mjs` iniettano Roboto variabile (`fonts/Roboto-VF.ttf`, da google/fonts) ridefinendo `--font-sans`, perche' Chrome Android risolve `system-ui` in Roboto e headless Linux in Noto Sans. `--no-android-font` la disattiva. Gli stili catturati riportano quindi `Roboto`.
+- `node gen-tokens.mjs [--selftest]` rigenera `src/ui/tokens.ts` da `styles/_global.json`, globals.css, Tailwind e sonner della web; `node gen-icons.mjs` rigenera `src/ui/lucide.ts` dalle icone lucide importate dalla web.

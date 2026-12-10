@@ -4,7 +4,7 @@ import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { FlatList, Pressable, RefreshControl, TextInput, View } from "react-native";
 import {
-  Badge, Button, DateField, EmptyState, ErrorCard, Loading, PageHeader, Row, Txt,
+  Badge, Button, DateField, EmptyState, ErrorCard, Loading, PageHeader, Row, Txt, useContentInsets,
 } from "@/ui/components";
 import { SelectField } from "@/ui/dash";
 import { resolvePeriod, type DateRange } from "@/lib/shared/period";
@@ -36,6 +36,7 @@ type Preset = (typeof PERIODS)[number]["value"];
 
 export default function Receipts() {
   const t = useTheme();
+  const contentInsets = useContentInsets();
   const router = useRouter();
   const [search, setSearch] = useState("");
   const [q, setQ] = useState("");
@@ -90,7 +91,7 @@ export default function Receipts() {
   return (
     <FlatList
       style={{ backgroundColor: t.bg }}
-      contentContainerStyle={{ padding: 16, gap: 10 }}
+      contentContainerStyle={{ ...contentInsets, gap: 10 }}
       keyboardShouldPersistTaps="handled"
       data={list.data?.pages.flatMap((p) => p.items) ?? []}
       keyExtractor={(r) => r.id}
