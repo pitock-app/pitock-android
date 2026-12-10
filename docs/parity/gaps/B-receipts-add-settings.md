@@ -86,3 +86,8 @@
 
 ## Eccezioni proposte
 Card share intent e messaggio permesso fotocamera solo Android; "Come usiamo l'IA" apre il browser; keyboardType default per importi (virgola); datalist Chrome omesso.
+
+## Aggiunte dopo la review del livello dati (56316e4)
+| Schermata | Stato | Differenze | Causa | Priorità |
+|---|---|---|---|---|
+| add (coda upload) | tutti | Etichette web dei 10 stati; usare `sortQueue(items)`; pulsante "Rimuovi completati" = `clearFinished`; X ghost solo per done e duplicate; per failed "Riprova" + "Elimina" (= `uploadQueue.remove`, fa DELETE: chiamarla SOLO da "Elimina" su failed e gestire l'eccezione con toast `queueErrorMessage("DELETE_FAILED")`, come UploadQueue.tsx:58-67 della web) | add.tsx:16-21,261-268 | media |

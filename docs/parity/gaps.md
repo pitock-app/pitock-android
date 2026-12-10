@@ -1,6 +1,11 @@
 # Stato parità (condiviso)
 
-Fase corrente: 3 — gap analysis completata. In attesa di decisioni dell'utente (livello dati, dipendenze, eccezioni) prima della fase 4.
+Fase corrente: 4 — prerequisiti: livello dati (a-e) e componenti base in corso.
+
+## Decisioni utente (2026-12-10)
+- Approvate modifiche al livello dati: (a) sync-web-lib.sh + calcoli dashboard e periodi consumo, (b) stati coda upload, (c) testi errori auth, (d) validazione form e quadratura, (e) GET /v1/me. Eccezioni temporanee in protected-paths.txt, da rimuovere a fine fase 4.
+- Approvate dipendenze @react-native-picker/picker, expo-sharing (3f1750a).
+- Approvate tutte le eccezioni elencate sotto.
 
 ## Fondamenta
 | Passo | Esito |
@@ -11,7 +16,9 @@ Fase corrente: 3 — gap analysis completata. In attesa di decisioni dell'utente
 | Review 2 | CORREZIONI (A-E) → applicate 7920fff |
 | Review 3 | 1 correzione bassa (Tabs flexGrow) + rischio crash useRoute → applicate 3c221cd. Fondamenta APPROVATE |
 
-## Eccezioni proposte (da approvare dall'utente)
+## Eccezioni APPROVATE
+- Non riproducibili: underline-offset, maniglia resize textarea chat, datalist Chrome.
+- Card share intent e permesso fotocamera solo Android; keyboardType default per importi.
 - Toast sotto i Modal RN (100ms in chiusura dialog, o toast con chat aperta): sulla web il toaster sta sopra tutto.
 - Link footer Privacy/Cookie/Termini aprono il browser (nessuna schermata legale nell'app).
 - Back Android con dialog aperto chiude il dialog (nella TWA tornerebbe alla pagina precedente).
