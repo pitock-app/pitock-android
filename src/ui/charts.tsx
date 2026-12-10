@@ -186,9 +186,9 @@ export const AXIS = { fontSize: 12, yWidth: 56, xHeight: 30, tickOffset: 8 } as 
 export { niceTicks } from "./ticks";
 
 /** Linee orizzontali di CartesianGrid (`vertical={false}`) alle quote `ys`, da `x1` a `x2`. Da usare dentro un Svg. */
-export function GridLines({ ys, x1, x2 }: { ys: number[]; x1: number; x2: number }) {
+export function GridLines({ ys, x1, x2, dash }: { ys: number[]; x1: number; x2: number; dash?: string }) {
   const t = useTheme();
-  return <>{ys.map((y) => <Line key={y} x1={x1} x2={x2} y1={y} y2={y} stroke={t.border} strokeWidth={1} />)}</>;
+  return <>{ys.map((y) => <Line key={y} x1={x1} x2={x2} y1={y} y2={y} stroke={t.border} strokeWidth={1} strokeDasharray={dash} />)}</>;
 }
 
 /** Etichette di YAxis: `ticks` con quota `y(v)`, allineate a destra a `AXIS.yWidth - 8` (+ `left`). */
@@ -274,7 +274,7 @@ export function ChartTooltip({
         transform: [{ translateX: pos.x }, { translateY: pos.y }],
         transitionProperty: "transform", transitionDuration: animate ? DURATION.tooltip : 0,
         transitionTimingFunction: CSS_EASING.css,
-        padding: 10, backgroundColor: t.popover, borderWidth: 1, borderColor: t.border, borderRadius: 8,
+        padding: 10, backgroundColor: t.popover, borderWidth: 1, borderColor: t.border, borderRadius: tokens.radius.md,
       }}
     >
       <Txt size={12} numberOfLines={1} style={{ color: t.popoverForeground, lineHeight: 18 }}>{label}</Txt>
@@ -333,10 +333,10 @@ export function BarList({
                   {row.valueLabel ?? formatCurrency(row.value)}
                 </Txt>
               </View>
-              <View style={{ height: 8, borderRadius: 9999, backgroundColor: t.muted, overflow: "hidden" }}>
+              <View style={{ height: 8, borderRadius: tokens.radius.full, backgroundColor: t.muted, overflow: "hidden" }}>
                 <View
                   style={{
-                    height: "100%", borderRadius: 9999, backgroundColor: row.color ?? t.chart1,
+                    height: "100%", borderRadius: tokens.radius.full, backgroundColor: row.color ?? t.chart1,
                     width: `${max > 0 ? Math.max((Math.abs(row.value) / max) * 100, 1) : 0}%`,
                   }}
                 />

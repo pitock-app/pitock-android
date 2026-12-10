@@ -3,96 +3,92 @@ import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import {
-  Button, Choice, DateField, EmptyState, ErrorCard, Field, Line, Loading, PageHeader, Row,
-  Screen, Txt,
+  Badge, Button, EmptyState, ErrorCard, Input, PageHeader, Screen, Section, Select, Skeleton, Spinner, Txt,
 } from "@/ui/components";
 import {
-  AxisLine, MultiLine, categoryColor, ChartCard, Chip, ColumnChart, DashSection, DataRows, Donut, Heatmap,
-  HighlightCard, Hero, RangeSlider, RankBars, Sankey, Scatter, SelectField, StackedBar, WeekdayColumns,
+  AxisLine, categoryColor, ChartCard, Chip, ColumnChart, DashSection, DataRows, Donut, Gauge, Heatmap,
+  HighlightCard, Hero, MultiLine, PeriodPicker, RankBars, Sankey, Scatter, SelectField, StackedBar,
+  useDashboardLayout,
 } from "@/ui/dash";
-import { Bars, LineChart } from "@/ui/charts";
-import { EntryEditor, type EntryEdit } from "@/ui/entry-editor";
+import { AnimatedNumber, BarList } from "@/ui/charts";
+import { LineActions, type EntryEdit } from "@/ui/entry-editor";
+import { Icon } from "@/ui/icons";
 import { useTheme, type Theme } from "@/ui/theme";
+import { tokens } from "@/ui/tokens";
 import * as a from "@/lib/analytics";
+import { api } from "@/lib/api";
+import { unwrap } from "@/lib/client";
 import { loadDataset } from "@/lib/dataset";
+import { capitalize, CATEGORIES, dayKey, formatDate, percent, SOURCE_LABEL } from "@/lib/format";
 import {
-  capitalize, CATEGORIES, dayKey, formatDate, money, percent, SOURCE_LABEL,
-} from "@/lib/format";
-import { Card } from "@/ui/components";
-import { formatDayRange, formatPercentChange } from "@/lib/shared/format";
+  formatCurrency as money, formatDayRange, formatNumber, formatPercentChange, formatPeriodKey, formatShare,
+  formatShortDay,
+} from "@/lib/shared/format";
 import { forecastRange, type DailySpend, type RangeForecast } from "@/lib/shared/forecast";
+import { dashboardView } from "@/lib/shared/view";
+import { personalInflation, spendingFlow } from "@/lib/shared/insights";
+import {
+  formatComparison, priceChanges, priceHistory, savingsRanking, savingTips, storeComparison,
+} from "@/lib/shared/product-insights";
+import { CATEGORY_LABEL } from "@/ui/labels";
 
-const MONTHS = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
-const MONTHS_LONG = [
-  "Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno", "Luglio", "Agosto", "Settembre",
-  "Ottobre", "Novembre", "Dicembre",
-];
-const WEEKDAYS = [
-  "Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica",
-];
+const WEEKDAYS = ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"];
 const SLIDER_MONTHS = 12;
 
 const day = (key: string) => formatDate(`${key}T12:00:00Z`);
-const short = (key: string) => `${Number(key.slice(8))} ${MONTHS[Number(key.slice(5, 7)) - 1]}`;
-const monthShort = (month: string) =>
-  `${MONTHS[Number(month.slice(5)) - 1]} ${month.slice(2, 4)}`;
+const short = formatShortDay;
+const monthShort = (month: string) => formatPeriodKey(month, "short");
 const signed = (ratio: number) => `${ratio > 0 ? "+" : ""}${percent(ratio)}`;
 const receipts = (n: number) => (n === 1 ? "1 scontrino" : `${n} scontrini`);
 const monthEnd = (month: string) => a.addDays(`${a.addMonths(month, 1)}-01`, -1);
-const toPoints = (totals: a.Total[], label = (key: string) => key) =>
-  totals.map((t) => ({ key: t.key, label: label(t.key), value: t.total, receipts: t.receipts }));
 
-function Lines({ lines, edit }: { lines: a.Line[]; edit: EntryEdit }) {
+/** Dettaglio di un grafico (LineDrill): torna indietro, "N voci · totale" e le voci riga per riga. */
+function LineDrill({
+  lines, color, backLabel, onBack, edit,
+}: { lines: a.Line[]; color: string; backLabel: string; onBack: () => void; edit: EntryEdit }) {
   const router = useRouter();
-  const [limit, setLimit] = useState(20);
-  const [open, setOpen] = useState<string | null>(null);
-  const sorted = [...lines].sort((x, y) => y.amount - x.amount);
+  const sorted = [...lines].sort((x, y) =>
+    edit === "avoidability"
+      ? y.amount - x.amount || y.day.localeCompare(x.day)
+      : y.day.localeCompare(x.day) || x.receiptId.localeCompare(y.receiptId));
+  const total = a.sum(sorted, (l) => l.amount);
+  const label = (l: a.Line) =>
+    l.kind === "item" ? l.label : l.kind === "rest" ? (l.amount < 0 ? "Sconti e arrotondamenti" : "Altre voci dello scontrino") : "Scontrino senza righe";
   return (
-    <>
-      <Txt size={13} tone="muted">Tocca una voce per correggerla o eliminarla.</Txt>
-      {sorted.slice(0, limit).map((l, i) => {
-        const key = `${l.receiptId}-${l.item?.id ?? l.kind}-${i}`;
-        return (
-          <View key={key}>
-            <Line
-              title={l.label}
-              detail={`${l.store} · ${day(l.day)}`}
-              value={money(l.amount)}
-              onPress={() => setOpen(open === key ? null : key)}
-            />
-            {open === key ? (
-              <EntryEditor
-                line={l} edit={edit}
-                onOpen={() =>
-                  router.push({ pathname: "/receipt/[id]", params: { id: l.receiptId } })
-                }
-              />
-            ) : null}
-          </View>
-        );
-      })}
-      {sorted.length > limit ? (
-        <Button
-          kind="secondary" title={`Mostra altre (${sorted.length - limit})`}
-          onPress={() => setLimit(limit + 50)}
-        />
-      ) : null}
-      {sorted.length ? null : <Txt tone="muted">Nessuna voce da mostrare.</Txt>}
-    </>
+    <View style={{ gap: 12 }}>
+      <Button variant="ghost" size="sm" icon="chevron-left" style={{ height: 44, alignSelf: "flex-start" }} onPress={onBack}>
+        {backLabel}
+      </Button>
+      {sorted.length === 0 ? (
+        <Txt size="sm" tone="muted" style={{ textAlign: "center", paddingVertical: 24 }}>Nessuna voce da mostrare.</Txt>
+      ) : (
+        <>
+          <Txt size="sm" tone="muted" style={{ fontVariant: ["tabular-nums"] }}>
+            {sorted.length === 1 ? "1 voce" : `${sorted.length} voci`} · {money(total)}
+          </Txt>
+          <BarList
+            rows={sorted.map((l, i) => ({
+              key: `${l.receiptId}-${l.item?.id ?? l.kind}-${i}`, label: label(l), value: l.amount, color,
+              detail: [day(l.day), l.store === a.NO_STORE ? null : l.store].filter(Boolean).join(" · "),
+              onPress: l.source === "bank" ? undefined : () => router.push({ pathname: "/receipt/[id]", params: { id: l.receiptId } }),
+              action: <LineActions line={l} label={label(l)} edit={edit} />,
+            }))}
+          />
+        </>
+      )}
+    </View>
   );
 }
 
-function Merchants({ lines, ranking }: { lines: a.Line[]; ranking: string[] }) {
+function Merchants({ lines, ranking, open, setOpen }: { lines: a.Line[]; ranking: string[]; open: string | null; setOpen: (k: string | null) => void }) {
   const t = useTheme();
-  const [open, setOpen] = useState<string | null>(null);
   const shown = open ? lines.filter((l) => l.store === open) : [];
   if (open && shown.length) {
     return (
-      <>
-        <Txt bold>{open}</Txt>
-        <Button kind="secondary" title="Tutti gli esercenti" onPress={() => setOpen(null)} />
-        <Lines lines={shown} edit="merchant" />
-      </>
+      <LineDrill
+        lines={shown} edit="merchant" backLabel="Tutti gli esercenti" onBack={() => setOpen(null)}
+        color={t.series[ranking.indexOf(open)] ?? t.mutedForeground}
+      />
     );
   }
   const totals = a.totalsBy(lines, (l) => l.store);
@@ -104,25 +100,25 @@ function Merchants({ lines, ranking }: { lines: a.Line[]; ranking: string[] }) {
       <RankBars
         onPress={setOpen}
         rows={totals.map((x) => ({
-          key: x.key, label: x.key, value: x.total, color: colors.get(x.key) ?? t.muted,
+          key: x.key, label: x.key, value: x.total, color: colors.get(x.key) ?? t.mutedForeground,
           detail: `${receipts(x.receipts)} · ${total > 0 ? Math.round((x.total / total) * 100) : 0}%`,
         }))}
       />
-      <Txt size={12} tone="muted">Scegli un esercente per vedere le sue voci e correggerne il nome.</Txt>
+      <Txt size="xs" tone="muted">Scegli un esercente per vedere le sue voci e correggerne il nome.</Txt>
     </>
   );
 }
 
-function Categories({ lines }: { lines: a.Line[] }) {
+function Categories({
+  lines, open, setOpen,
+}: { lines: a.Line[]; open: string | null; setOpen: (key: string | null) => void }) {
   const t = useTheme();
-  const [open, setOpen] = useState<string | null>(null);
   if (open) {
     return (
-      <>
-        <Txt bold>{capitalize(open)}</Txt>
-        <Button kind="secondary" title="Tutte le categorie" onPress={() => setOpen(null)} />
-        <Lines lines={lines.filter((l) => l.category === open)} edit="category" />
-      </>
+      <LineDrill
+        lines={lines.filter((l) => l.category === open)} edit="category" backLabel="Tutte le categorie"
+        color={categoryColor(open, t)} onBack={() => setOpen(null)}
+      />
     );
   }
   return (
@@ -130,50 +126,52 @@ function Categories({ lines }: { lines: a.Line[] }) {
       onPress={setOpen}
       hint="Scegli una categoria per vedere le sue voci, riga per riga."
       slices={a.totalsBy(lines, (l) => l.category).map((x) => ({
-        key: x.key, label: capitalize(x.key), value: x.total, color: categoryColor(x.key, t),
+        key: x.key, label: CATEGORY_LABEL[x.key as keyof typeof CATEGORY_LABEL] ?? capitalize(x.key),
+        value: x.total, color: categoryColor(x.key, t),
       }))}
     />
   );
 }
 
-const levelColors = (t: Theme): Record<a.Level, string> => ({ ...t.avoid, "non classificato": "#475569" });
+const levelColors = (t: Theme): Record<a.Level, string> => ({ ...t.avoid, "non classificato": t.mutedForeground });
 const LEVEL_OPACITY = (l: a.Level) => (l === "non classificato" ? 0.35 : 1);
 
-function AvoidabilityOverview({ lines }: { lines: a.Line[] }) {
+function AvoidabilityOverview({ lines, open, setOpen }: { lines: a.Line[]; open: a.Level | null; setOpen: (l: a.Level | null) => void }) {
   const LEVEL_COLOR = levelColors(useTheme());
-  const [open, setOpen] = useState<a.Level | null>(null);
   const r = a.avoidability(lines);
   const total = a.sum(a.LEVELS, (l) => r.by[l]);
+  if (open) {
+    return (
+      <LineDrill
+        lines={lines.filter((l) => a.levelOf(l) === open)} edit="avoidability" color={LEVEL_COLOR[open]}
+        backLabel="Tutti i livelli" onBack={() => setOpen(null)}
+      />
+    );
+  }
   return (
     <>
       <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
-        <Txt bold size={48}>{r.index === null ? "n/d" : r.index}</Txt>
-        {r.index === null ? null : <Txt size={18} tone="muted">su 100</Txt>}
-        <Txt tone="muted" size={14}>{money(r.avoidable)} evitabili nel periodo</Txt>
+        <Txt size="5xl" weight="semibold">{r.index === null ? "n/d" : r.index}</Txt>
+        {r.index === null ? null : <Txt tone="muted" style={{ marginLeft: 4 }}>su 100</Txt>}
+        <Txt tone="muted" size="sm">{money(r.avoidable)} evitabili nel periodo</Txt>
       </View>
       <StackedBar parts={a.LEVELS.map((l) => ({ value: r.by[l], color: LEVEL_COLOR[l], opacity: LEVEL_OPACITY(l) }))} />
       <View>
         {a.LEVELS.filter((l) => l !== "non classificato" || r.by[l] > 0).map((l) => (
           <Pressable
             key={l} accessibilityRole="button" onPress={() => setOpen(open === l ? null : l)}
-            style={{ flexDirection: "row", gap: 8, alignItems: "center", minHeight: 40, paddingHorizontal: 4 }}
+            style={{ flexDirection: "row", gap: 8, alignItems: "center", minHeight: 36, paddingHorizontal: 4 }}
           >
-            <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: LEVEL_COLOR[l], opacity: LEVEL_OPACITY(l) }} />
-            <Txt style={{ flex: 1 }}>{capitalize(l)}</Txt>
-            <Txt>{money(r.by[l])}</Txt>
-            <Txt size={12} tone="muted" style={{ width: 48, textAlign: "right" }}>
+            <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: LEVEL_COLOR[l], opacity: LEVEL_OPACITY(l) }} />
+            <Txt size="sm" style={{ flex: 1 }}>{capitalize(l)}</Txt>
+            <Txt size="sm">{money(r.by[l])}</Txt>
+            <Txt size="xs" tone="muted" style={{ width: 48, textAlign: "right" }}>
               {total > 0 ? `${Math.round((r.by[l] / total) * 100)}%` : ""}
             </Txt>
           </Pressable>
         ))}
       </View>
-      <Txt size={12} tone="muted">Scegli un livello per vedere i suoi acquisti e cambiarne l'evitabilità.</Txt>
-      {open ? (
-        <>
-          <Txt bold>Acquisti «{open}» nel periodo</Txt>
-          <Lines lines={lines.filter((l) => a.levelOf(l) === open)} edit="avoidability" />
-        </>
-      ) : null}
+      <Txt size="xs" tone="muted">Scegli un livello per vedere i suoi acquisti e cambiarne l'evitabilità.</Txt>
     </>
   );
 }
@@ -192,6 +190,7 @@ function AvoidabilityByPeriod({
         ))}
       </View>
       <ColumnChart
+        dashedGrid
         points={groups.map(([key, group]) => {
           const x = a.avoidability(group);
           return {
@@ -206,83 +205,226 @@ function AvoidabilityByPeriod({
 }
 
 function Calendar({ lines, from, to }: { lines: a.Line[]; from: string; to: string }) {
-  if (from > to) return <Txt tone="muted">Nessun dato nel periodo.</Txt>;
-  const totals = new Map(a.totalsBy(lines, (l) => l.day).map((x) => [x.key, x.total]));
-  const all = a.daysBetween(from, to);
-  // Oltre sei settimane si mostra solo l'ultimo tratto: la griglia resta leggibile.
-  const days = all.slice(-42);
+  const daily = new Map(a.totalsBy(lines, (l) => l.day).map((x) => [x.key, x.total]));
+  if (from > to || ![...daily.values()].some((v) => v > 0)) {
+    return <Txt size="sm" tone="muted" style={{ textAlign: "center", paddingVertical: 24 }}>Nessun dato nel periodo.</Txt>;
+  }
+  return <Heatmap daily={daily} from={from} to={to} />;
+}
+
+type Product = ReturnType<typeof dashboardView>["products"][number];
+type Purchase = ReturnType<typeof dashboardView>["purchases"][number];
+
+const UNIT_SUFFIX: Record<string, string> = { pz: "/pz", kg: "/kg", l: "/l" };
+const formatUnitPrice = (value: number, unit: string) => `${money(value)}${UNIT_SUFFIX[unit] ?? ""}`;
+const formatGap = (gap: number) => formatShare(gap, gap < 10 ? 1 : 0);
+const purchasesLabel = (n: number) => (n === 1 ? "1 acquisto" : `${n} acquisti`);
+const RANKING_LIMIT = 10;
+const SHOWN_GROUPS = 6;
+
+/** Quadratino 10 r4 del colore del negozio + nome, barra h8 e prezzo; il più economico in verde con check 12. */
+function PriceRow({
+  name, color, width, barColor, price, best, nameWidth, swatch,
+}: { name: string; color?: string; width: number; barColor: string; price: string; best: boolean; nameWidth: number; swatch: boolean; }) {
+  const t = useTheme();
   return (
-    <>
-      <Heatmap days={days} totals={totals} weekday0={a.weekday(days[0]!)} />
-      <Txt size={14}>Media per giorno della settimana</Txt>
-      <WeekdayColumns values={a.weekdayAverages(lines, from, to)} />
-    </>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      <View style={{ width: nameWidth, flexDirection: "row", alignItems: "center", gap: 6 }}>
+        {swatch ? <View style={{ width: 10, height: 10, borderRadius: tokens.radius.sm, backgroundColor: color }} /> : null}
+        <Txt size="xs" numberOfLines={1} style={{ flexShrink: 1 }}>{name}</Txt>
+      </View>
+      <View style={{ flex: 1, height: 8, borderRadius: tokens.radius.full, backgroundColor: t.muted, overflow: "hidden" }}>
+        <View style={{ height: "100%", width: `${width}%`, borderRadius: tokens.radius.full, backgroundColor: barColor }} />
+      </View>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+        {best ? <Icon name="check" size={12} color={t.saving} /> : null}
+        <Txt size="xs" weight={best ? "semibold" : "normal"} style={{ fontVariant: ["tabular-nums"], color: best ? t.saving : undefined }}>{price}</Txt>
+      </View>
+    </View>
   );
 }
 
-function PriceHistory({ products, storeColor }: { products: a.Product[]; storeColor: (store: string) => string }) {
+function StoreComparisonBody({ products, colorOf }: { products: Product[]; colorOf: (s: string) => string }) {
+  const t = useTheme();
+  const [expanded, setExpanded] = useState(false);
+  const rows = storeComparison(products);
+  if (rows.length === 0) return none("Nessun prodotto con la stessa descrizione comprato in due negozi diversi. Negozi diversi scrivono lo stesso prodotto in modo diverso: il confronto funziona solo quando le descrizioni coincidono.");
+  return (
+    <View style={{ gap: 8 }}>
+      <View style={{ gap: 16 }}>
+        {(expanded ? rows : rows.slice(0, RANKING_LIMIT)).map(({ product, cheapest, gap }) => {
+          const max = Math.max(...product.merchants.map((m: { averagePrice: number }) => m.averagePrice));
+          return (
+            <View key={product.key} style={{ gap: 6 }}>
+              <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
+                <Txt size="sm" weight="medium" numberOfLines={1} style={{ flexShrink: 1 }}>{product.label}</Txt>
+                <Txt size="xs" weight="medium" style={{ color: t.saving }}>{formatGap(gap)} in meno</Txt>
+              </View>
+              {product.merchants.map((m: { merchant: string; averagePrice: number }) => (
+                <PriceRow
+                  key={m.merchant} name={m.merchant} swatch nameWidth={128} color={colorOf(m.merchant)}
+                  width={(m.averagePrice / max) * 100} barColor={colorOf(m.merchant)}
+                  price={formatUnitPrice(m.averagePrice, product.unit)} best={m.merchant === cheapest!.merchant}
+                />
+              ))}
+            </View>
+          );
+        })}
+      </View>
+      {rows.length > RANKING_LIMIT ? (
+        <Button variant="ghost" size="sm" style={{ height: 44, alignSelf: "flex-start" }} onPress={() => setExpanded(!expanded)}>
+          {expanded ? "Mostra meno" : `Mostra tutti (${rows.length})`}
+        </Button>
+      ) : null}
+    </View>
+  );
+}
+
+function UnitPricesBody({ products }: { products: Product[] }) {
+  const t = useTheme();
+  const groups = formatComparison(products);
+  if (groups.length === 0) return none('Servono almeno due prodotti dello stesso tipo con il formato scritto nella descrizione (es. "500G", "1L").');
+  return (
+    <View style={{ gap: 16 }}>
+      {groups.slice(0, SHOWN_GROUPS).map((g) => {
+        const max = g.products[g.products.length - 1]!.measuredPrice!.value;
+        return (
+          <View key={g.id} style={{ gap: 6 }}>
+            <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
+              <Txt size="sm" weight="medium" style={{ textTransform: "capitalize" }}>{g.type}</Txt>
+              <Txt size="xs" weight="medium" style={{ color: t.saving }}>{formatGap(g.gap)} in meno</Txt>
+            </View>
+            {g.products.map((p: Product, i: number) => (
+              <PriceRow
+                key={p.key} name={p.label} swatch={false} nameWidth={160}
+                width={(p.measuredPrice!.value / max) * 100} barColor={i === 0 ? t.saving : t.chart2}
+                price={formatUnitPrice(p.measuredPrice!.value, g.unit)} best={i === 0}
+              />
+            ))}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+function InflationBody({ products }: { products: Product[] }) {
+  const t = useTheme();
+  const inf = personalInflation(products);
+  if (!inf) return none("Ricompra gli stessi prodotti in giorni diversi per misurare la tua inflazione.");
+  const color = inf.rate > 0.05 ? t.increase : inf.rate < -0.05 ? t.saving : t.foreground;
+  const movers = (title: string, items: { key: string; label: string; priceChange: number }[], up: boolean) =>
+    items.length === 0 ? null : (
+      <View style={{ gap: 8 }}>
+        <Txt size="xs" weight="medium" tone="muted">{title}</Txt>
+        {items.map((m) => (
+          <View key={m.key} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <Icon name={up ? "trending-up" : "trending-down"} size={16} color={up ? t.increase : t.saving} />
+            <Txt size="sm" numberOfLines={1} style={{ flex: 1 }}>{m.label}</Txt>
+            <Txt size="sm" weight="medium" style={{ color: up ? t.increase : t.saving, fontVariant: ["tabular-nums"] }}>{formatPercentChange(m.priceChange)}</Txt>
+          </View>
+        ))}
+      </View>
+    );
+  return (
+    <View style={{ gap: 16 }}>
+      <View style={{ alignItems: "center" }}>
+        <Gauge rate={inf.rate} />
+        <AnimatedNumber
+          value={inf.rate} format={formatPercentChange} size="4xl" weight="bold"
+          style={{ marginTop: -40, color, fontVariant: ["tabular-nums"] }}
+        />
+        <Txt size="sm" tone="muted" style={{ textAlign: "center" }}>
+          {Math.abs(inf.rate) < 0.05 ? "Prezzi stabili · " : ""}
+          {inf.tracked === 1 ? "su 1 prodotto ricomprato" : `su ${inf.tracked} prodotti ricomprati`} · {inf.up} rincarati · {inf.down} scesi
+        </Txt>
+        {Math.abs(inf.impact) >= 0.01 ? (
+          <Txt size="sm" style={{ textAlign: "center", marginTop: 4 }}>
+            Ai prezzi di oggi la stessa spesa costerebbe {money(Math.abs(inf.impact))}{" "}
+            <Txt size="sm" weight="medium" style={{ color: inf.impact > 0 ? t.increase : t.saving }}>{inf.impact > 0 ? "in più" : "in meno"}</Txt>
+          </Txt>
+        ) : null}
+      </View>
+      {movers("Rincari maggiori", inf.risers, true)}
+      {movers("Ribassi maggiori", inf.fallers, false)}
+    </View>
+  );
+}
+
+function PriceHistory({ products, purchases, colorOf }: { products: Product[]; purchases: Purchase[]; colorOf: (store: string | null) => string }) {
   const [search, setSearch] = useState("");
   const [key, setKey] = useState<string | null>(null);
-  // Come sul sito: in cima i prodotti comprati in più giorni diversi.
-  const repeated = products
-    .filter((p) => new Set(p.purchases.map((q) => q.day)).size >= 2)
-    .sort((x, y) => new Set(y.purchases.map((q) => q.day)).size - new Set(x.purchases.map((q) => q.day)).size || y.spent - x.spent);
-  if (!repeated.length) return <Txt tone="muted">Nessun prodotto comprato in giorni diversi nel periodo.</Txt>;
+  // In cima i prodotti comprati in più giorni diversi.
+  const candidates = products.filter((p) => p.days >= 2).sort((x, y) => y.days - x.days || y.totalSpent - x.totalSpent);
+  if (candidates.length === 0) return none("Nessun prodotto comprato più di una volta nel periodo.");
   const needle = search.trim().toLowerCase();
-  const found = needle ? repeated.filter((p) => p.name.toLowerCase().includes(needle)) : repeated;
-  const product = found.find((p) => p.key === key) ?? found[0];
-  const stores = product ? [...new Set(product.purchases.map((p) => p.store))] : [];
+  const matches = needle ? candidates.filter((p) => p.label.toLowerCase().includes(needle)) : candidates;
+  const selected = candidates.find((p) => p.key === key && matches.includes(p)) ?? matches[0] ?? null;
+  const points = selected ? priceHistory(purchases, selected.key, selected.unit) : [];
+  const stores = [...new Set(points.map((p: { merchant: string | null }) => p.merchant ?? "Negozio sconosciuto"))] as string[];
   return (
-    <>
-      <Field label="Cerca un prodotto" value={search} onChangeText={setSearch} />
-      <SelectField
-        label="Prodotto" allLabel="" noAll value={product?.key ?? ""} onChange={setKey}
-        options={found.map((p) => ({ value: p.key, label: `${p.name} (${p.purchases.length} acquisti)` }))}
-      />
-      {product ? (
+    <View style={{ gap: 12 }}>
+      <View style={{ gap: 8 }}>
+        <View style={{ gap: 4 }}>
+          <Txt size="xs" tone="muted">Cerca un prodotto</Txt>
+          <Input height={44} value={search} onChangeText={setSearch} accessibilityLabel="Cerca un prodotto" />
+        </View>
+        <View style={{ gap: 4 }}>
+          <Txt size="xs" tone="muted">Prodotto</Txt>
+          <Select
+            look="background" accessibilityLabel="Prodotto" value={selected?.key ?? ""} disabled={matches.length === 0}
+            options={matches.map((p) => ({ value: p.key, label: `${p.label} (${purchasesLabel(p.purchases)})` }))}
+            onChange={setKey}
+          />
+        </View>
+      </View>
+      {!selected ? none("Nessun dato nel periodo.") : (
         <>
           <MultiLine
-            label={`Andamento del prezzo di ${product.name}`}
+            label={`Andamento del prezzo di ${selected.label}`}
+            formatPrice={(v) => formatUnitPrice(v, selected.unit)}
             series={stores.map((store) => ({
-              name: store, color: storeColor(store),
-              points: product.purchases.filter((p) => p.store === store).map((p) => ({ day: p.day, value: p.price })),
+              name: store, color: colorOf(store === "Negozio sconosciuto" ? null : store),
+              points: points.filter((p: { merchant: string | null }) => (p.merchant ?? "Negozio sconosciuto") === store)
+                .map((p: { day: string; price: number }) => ({ day: p.day, value: p.price })),
             }))}
           />
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 16, rowGap: 4 }}>
             {stores.map((store) => (
               <View key={store} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                <View style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: storeColor(store) }} />
-                <Txt size={12}>{store}</Txt>
+                <View style={{ width: 10, height: 10, borderRadius: 4, backgroundColor: colorOf(store === "Negozio sconosciuto" ? null : store) }} />
+                <Txt size="xs">{store}</Txt>
               </View>
             ))}
           </View>
         </>
-      ) : (
-        <Txt tone="muted">Nessun prodotto trovato.</Txt>
       )}
-    </>
+    </View>
   );
 }
 
-const Pill = ({ text }: { text: string }) => {
-  const t = useTheme();
-  return (
-    <View style={{ borderRadius: 999, backgroundColor: t.soft, paddingHorizontal: 10, paddingVertical: 4 }}>
-      <Txt size={12} tone="muted">ⓘ {text}</Txt>
-    </View>
-  );
-};
 
-function Delta({ reference, projected, hint }: { reference: number | null; projected: number; hint: string }) {
+/** Confronto con un riferimento (media o mese scorso): valore medium, variazione xs con freccia e suggerimento. */
+function Comparison({
+  label, hint, reference, projected,
+}: { label: string; hint: string; reference: number | null; projected: number }) {
+  const t = useTheme();
   const change = reference && reference > 0 ? ((projected - reference) / reference) * 100 : null;
-  if (change === null) return null;
-  const up = change > 0;
+  const up = change !== null && change > 0;
+  const arrow = change === null || Math.abs(change) < 0.05 ? null : up ? "trending-up" : "trending-down";
+  const color = arrow ? (up ? t.increase : t.saving) : undefined;
   return (
-    <View style={{ flexDirection: "row", gap: 4, flexWrap: "wrap" }}>
-      <Txt size={12} bold tone={Math.abs(change) < 0.05 ? "text" : up ? "danger" : "good"}>
-        {Math.abs(change) < 0.05 ? "" : up ? "↗ " : "↘ "}{formatPercentChange(change)}
-      </Txt>
-      <Txt size={12} tone="muted">{hint}</Txt>
+    <View style={{ flex: 1, minWidth: 0 }}>
+      <Txt size="xs" tone="muted">{label}</Txt>
+      <Txt weight="medium">{reference === null ? "n/d" : money(reference)}</Txt>
+      {change !== null ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4 }}>
+          {arrow ? <Icon name={arrow} size={14} color={color!} /> : null}
+          <Txt size="xs" weight="medium" style={{ color }}>
+            {formatPercentChange(change)} <Txt size="xs" tone="muted">{hint}</Txt>
+          </Txt>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -297,11 +439,10 @@ const toSpends = (lines: a.Line[]): DailySpend[] =>
     return { day: first.day, amount: r.total, merchant: first.store === a.NO_STORE ? null : first.store };
   });
 
-/** Previsione del periodo scelto: stesso codice e stessa grafica della dashboard del sito. */
+/** Previsione del periodo scelto (ForecastCard della web). */
 function Forecast({
   f, filtered,
 }: { f: RangeForecast; filtered: boolean }) {
-  const t = useTheme();
   const { month } = f;
   const note =
     f.reliability === null || f.reliability === "good"
@@ -326,35 +467,31 @@ function Forecast({
   const actual = f.series.flatMap((p) => (p.actual === null ? [] : [p.actual]));
   const labelIdx = [...new Set([0, Math.round((n - 1) / 4), Math.round((n - 1) / 2), Math.round(((n - 1) * 3) / 4), n - 1])];
   return (
-    <View style={{ backgroundColor: t.card, borderColor: t.border, borderWidth: 1, borderRadius: 14, padding: 16, gap: 14 }}>
-      <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-start", flexWrap: "wrap" }}>
-        <View style={{ flex: 1, minWidth: 180 }}>
-          <Txt bold size={16}>{f.hasProjection ? "Previsione del periodo" : "Spesa nel periodo"}</Txt>
-          <Txt size={14} tone="muted">{progress}</Txt>
+    <Section gap={16}>
+      <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-start", justifyContent: "space-between", flexWrap: "wrap" }}>
+        <View style={{ flexShrink: 1 }}>
+          <Txt weight="semibold">{f.hasProjection ? "Previsione del periodo" : "Spesa nel periodo"}</Txt>
+          <Txt size="sm" tone="muted">{progress}</Txt>
         </View>
-        {note ? <Pill text="Stima indicativa" /> : null}
+        {note ? <Badge variant="secondary" icon="info" label="Stima indicativa" /> : null}
       </View>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 14 }}>
-        <View style={{ width: "50%", gap: 2 }}>
-          <Txt size={14} tone="muted">{f.hasProjection ? "Speso finora" : "Speso nel periodo"}</Txt>
-          <Txt bold size={22}>{money(f.spent)}</Txt>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 16 }}>
+        <View style={{ width: "47%", flexGrow: 1 }}>
+          <Txt size="sm" tone="muted">{f.hasProjection ? "Speso finora" : "Speso nel periodo"}</Txt>
+          <Txt size="2xl" weight="semibold">{money(f.spent)}</Txt>
         </View>
         {f.hasProjection ? (
-          <View style={{ width: "50%", gap: 2 }}>
-            <Txt size={14} tone="muted">Previsti a fine periodo</Txt>
-            <Txt bold size={22}>{note ? "≈ " : ""}{money(f.projected)}</Txt>
+          <View style={{ width: "47%", flexGrow: 1 }}>
+            <Txt size="sm" tone="muted">Previsti a fine periodo</Txt>
+            <Txt size="2xl" weight="semibold">{note ? "≈ " : ""}{money(f.projected)}</Txt>
           </View>
         ) : null}
-        <View style={{ width: "50%", gap: 2, paddingRight: 8 }}>
-          <Txt size={12} tone="muted">{averageLabel}</Txt>
-          <Txt bold={false} size={16}>{f.averageTotal === null ? "n/d" : money(f.averageTotal)}</Txt>
-          <Delta reference={f.averageTotal} projected={f.projected} hint="rispetto alla media del periodo" />
+        <View style={{ width: "47%", flexGrow: 1 }}>
+          <Comparison label={averageLabel} hint="rispetto alla media del periodo" reference={f.averageTotal} projected={f.projected} />
         </View>
         {f.previousMonthTotal !== null ? (
-          <View style={{ width: "50%", gap: 2 }}>
-            <Txt size={12} tone="muted">Mese scorso</Txt>
-            <Txt size={16}>{money(f.previousMonthTotal)}</Txt>
-            <Delta reference={f.previousMonthTotal} projected={f.projected} hint="rispetto al mese scorso" />
+          <View style={{ width: "47%", flexGrow: 1 }}>
+            <Comparison label="Mese scorso" hint="rispetto al mese scorso" reference={f.previousMonthTotal} projected={f.projected} />
           </View>
         ) : null}
       </View>
@@ -367,31 +504,72 @@ function Forecast({
         dayLabels={f.series.map((p) => short(p.day))}
       />
       <View style={{ gap: 4 }}>
-        {note ? <Txt size={12} tone="muted">{note}</Txt> : null}
+        {note ? <Txt size="xs" tone="muted">{note}</Txt> : null}
         {month ? (
-          <Txt size={12} tone="muted">
+          <Txt size="xs" tone="muted">
             Ritmo usato per i giorni che mancano a fine mese: {money(month.dailyRate)} al giorno ({Math.round(month.currentWeight * 100)}% dal ritmo di questo mese, il resto dalla media dei mesi passati).
           </Txt>
         ) : null}
         {month && month.pendingRecurring.length > 0 ? (
-          <Txt size={12} tone="muted">Spese ricorrenti non ancora arrivate, incluse nella previsione: {recurringList(month.pendingRecurring)}</Txt>
+          <Txt size="xs" tone="muted">Spese ricorrenti non ancora arrivate, incluse nella previsione: {recurringList(month.pendingRecurring)}</Txt>
         ) : null}
         {f.futureDailyRate !== null ? (
-          <Txt size={12} tone="muted">
+          <Txt size="xs" tone="muted">
             {f.futureMonths === 1 ? "Mese successivo" : `${f.futureMonths} mesi successivi`}: {money(f.futureDailyRate)} al giorno, media dei mesi passati.
           </Txt>
         ) : null}
         {f.recurring.length > 0 ? (
-          <Txt size={12} tone="muted">Spese ricorrenti contate ogni mese: {recurringList(f.recurring)}</Txt>
+          <Txt size="xs" tone="muted">Spese ricorrenti contate ogni mese: {recurringList(f.recurring)}</Txt>
         ) : null}
-        {filtered ? <Txt size={12} tone="muted">Calcolata sui filtri di negozio e categoria attivi.</Txt> : null}
+        {filtered ? <Txt size="xs" tone="muted">Calcolata sui filtri di negozio e categoria attivi.</Txt> : null}
       </View>
+    </Section>
+  );
+}
+
+
+/** Testo di un consiglio, come `tipText` della web. */
+function tipText(tip: ReturnType<typeof savingTips>[number]): string {
+  switch (tip.kind) {
+    case "store":
+      return `${tip.product} costa il ${formatGap(tip.gap)} in meno da ${tip.cheaper} che da ${tip.pricier}.`;
+    case "format": {
+      const type = tip.type.charAt(0).toUpperCase() + tip.type.slice(1);
+      const text = `${type}: ${tip.cheaper} costa il ${formatGap(tip.gap)} in meno al ${tip.unit === "kg" ? "kg" : tip.unit === "l" ? "litro" : "pezzo"} di ${tip.pricier}.`;
+      return tip.cheaper.toLowerCase().startsWith(tip.type) ? text.slice(type.length + 2) : text;
+    }
+    case "increase":
+      return `${tip.product} è rincarato del ${formatPercentChange(tip.change).replace("+", "")} dal ${formatDate(`${tip.since}T12:00:00Z`)}.`;
+    case "best-price":
+      return `${tip.product}: pagandolo sempre ${money(tip.price)}${UNIT_SUFFIX[tip.unit] ?? ""}${tip.merchant ? ` (${tip.merchant})` : ""} avresti risparmiato ${money(tip.saving)}.`;
+  }
+}
+
+/** Skeleton della dashboard (DashboardSkeleton): due blocchi h-80, tre h-24 in griglia, due h-64. */
+function DashboardSkeleton() {
+  const xl = tokens.radius.xl;
+  return (
+    <View accessibilityRole="progressbar" accessibilityLabel="Caricamento delle statistiche…" style={{ gap: 16 }}>
+      <Skeleton height={320} radius={xl} />
+      <Skeleton height={320} radius={xl} />
+      <View style={{ gap: 12 }}>
+        <View style={{ flexDirection: "row", gap: 12 }}>
+          <Skeleton width="48%" height={96} radius={xl} style={{ flex: 1 }} />
+          <Skeleton width="48%" height={96} radius={xl} style={{ flex: 1 }} />
+        </View>
+        <View style={{ flexDirection: "row", gap: 12 }}>
+          <Skeleton width="48%" height={96} radius={xl} style={{ flex: 1 }} />
+          <View style={{ flex: 1 }} />
+        </View>
+      </View>
+      <Skeleton height={256} radius={xl} />
+      <Skeleton height={256} radius={xl} />
     </View>
   );
 }
 
-const Plain = ({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) => (
-  <Card title={title} hint={description}>{children}</Card>
+const none = (text: string) => (
+  <Txt size="sm" tone="muted" style={{ textAlign: "center", paddingVertical: 24 }}>{text}</Txt>
 );
 
 export default function Dashboard() {
@@ -405,23 +583,12 @@ export default function Dashboard() {
   );
   const [range, setRange] = useState({ from: `${thisMonth}-01`, to: monthEnd(thisMonth) });
   const [filters, setFilters] = useState<a.Filters>({ store: null, category: null });
+  const [drill, setDrill] = useState<string | null>(null);
+  const [avoidOpen, setAvoidOpen] = useState<a.Level | null>(null);
+  const [merchOpen, setMerchOpen] = useState<string | null>(null);
   const { from, to } = range;
   const valid = from <= to;
-  const startIdx = from.endsWith("-01") ? months.indexOf(from.slice(0, 7)) : -1;
-  const endIdx = to === monthEnd(to.slice(0, 7)) ? months.indexOf(to.slice(0, 7)) : -1;
-  const aligned = startIdx >= 0 && endIdx >= 0;
-  const setMonths = (s: number, e: number) =>
-    setRange({ from: `${months[s]}-01`, to: monthEnd(months[e]!) });
-  const quick = aligned && endIdx === SLIDER_MONTHS - 1 ? String(endIdx - startIdx + 1) : null;
-  const QUICK = { "1": "1 mese", "3": "3 mesi", "6": "6 mesi", "12": "1 anno" } as const;
-  const title = !aligned
-    ? "Personalizzato"
-    : startIdx === endIdx
-      ? `${MONTHS_LONG[Number(months[startIdx]!.slice(5)) - 1]} ${months[startIdx]!.slice(0, 4)}`
-      : `${monthShort(months[startIdx]!)} – ${monthShort(months[endIdx]!)}`;
-  const subtitle = !aligned
-    ? "Date personalizzate · sposta i cursori per tornare ai mesi"
-    : `${endIdx - startIdx + 1 === 1 ? "1 mese" : `${endIdx - startIdx + 1} mesi`}`;
+  const yearly = valid && a.daysBetween(from, to).length > 731;
 
   const data = useQuery({
     queryKey: ["dataset", from, to],
@@ -432,6 +599,18 @@ export default function Dashboard() {
   const allLines = useMemo(() => (data.data ? a.buildLines(data.data) : []), [data.data]);
   const lines = useMemo(() => a.filterLines(allLines, filters), [allLines, filters]);
   const products = useMemo(() => a.buildProducts(lines), [lines]);
+  // Calcoli della web (shared/view): riepilogo, momenti, prodotti e consigli del periodo.
+  const view = useMemo(
+    () =>
+      data.data
+        ? dashboardView(
+            data.data as never,
+            { ...(filters.store ? { store: filters.store } : {}), ...(filters.category ? { category: filters.category } : {}) },
+            yearly ? "year" : "month",
+          )
+        : null,
+    [data.data, filters, yearly],
+  );
   const histFrom = `${a.addMonths(thisMonth, -6)}-01`;
   const history = useQuery({
     queryKey: ["dataset", histFrom, today],
@@ -461,6 +640,7 @@ export default function Dashboard() {
   );
   const total = a.summary(lines);
   const filtered = Boolean(filters.store || filters.category);
+  const storeColor = (s: string) => { const i = storeRanking.indexOf(s); return i >= 0 && i < t.series.length ? t.series[i]! : t.mutedForeground; };
 
   // Giorni già trascorsi: dall'inizio del periodo a oggi o alla sua fine.
   const spanTo = to < today ? to : today;
@@ -474,11 +654,10 @@ export default function Dashboard() {
     if (weekly && series.length && a.weekday(d) !== 0) series[series.length - 1]! += amount;
     else {
       series.push(amount);
-      seriesLabels.push(weekly ? `Settimana del ${short(d)}` : short(d));
+      seriesLabels.push(weekly ? `Settimana dal ${short(d)}` : short(d));
     }
   });
 
-  const yearly = from.slice(0, 4) !== to.slice(0, 4) && a.daysBetween(from, to).length > 731;
   const periodOf = (l: a.Line) => l.day.slice(0, yearly ? 4 : 7);
   const periodKeys: string[] = [];
   if (valid) {
@@ -486,315 +665,360 @@ export default function Dashboard() {
   }
   const byPeriod = new Map(a.totalsBy(lines, periodOf).map((x) => [x.key, x]));
   const periodRows = periodKeys.map((k) => ({
-    key: k, label: yearly ? k : monthShort(k), value: byPeriod.get(k)?.total ?? 0, n: byPeriod.get(k)?.receipts ?? 0,
+    key: k, label: yearly ? k : monthShort(k), title: formatPeriodKey(k), value: byPeriod.get(k)?.total ?? 0, n: byPeriod.get(k)?.receipts ?? 0,
   }));
 
-  const h = a.highlights(lines);
-  const weekdayTotals = [0, 0, 0, 0, 0, 0, 0];
-  lines.forEach((l) => { weekdayTotals[a.weekday(l.day)]! += l.amount; });
-  const topWeekday = weekdayTotals.indexOf(Math.max(...weekdayTotals));
+  const h = view?.highlights;
+  const highlights = h
+    ? [
+        h.biggest && {
+          icon: "crown" as const, label: "Lo scontrino più alto", value: money(h.biggest.amount), tone: t.series4,
+          detail: [h.biggest.merchant, formatDate(h.biggest.date)].filter(Boolean).join(" · "),
+          onPress: h.biggest.receiptId.startsWith("bank:") ? undefined : () => router.push({ pathname: "/receipt/[id]", params: { id: h.biggest!.receiptId } }),
+        },
+        h.favorite && {
+          icon: "store" as const, label: "Il tuo negozio", value: h.favorite.merchant, tone: t.series1,
+          detail: h.favorite.visits === 1 ? "1 visita" : `${h.favorite.visits} visite`,
+        },
+        h.topDay && { icon: "flame" as const, label: "Il giorno più caro", value: short(h.topDay.day), detail: money(h.topDay.amount), tone: t.series2 },
+        h.topWeekday && {
+          icon: "calendar-heart" as const, label: "Il giorno in cui spendi di più", value: WEEKDAYS[h.topWeekday.weekday]!,
+          detail: `${formatShare(h.topWeekday.share)} della spesa`, tone: t.series5,
+        },
+        h.mostBought && { icon: "repeat" as const, label: "Il più comprato", value: h.mostBought.label, detail: `${h.mostBought.purchases} volte`, tone: t.series6 },
+      ].filter((x): x is NonNullable<typeof x> => Boolean(x))
+    : [];
 
-  const saving = a.savings(products);
-  const savingTotal = a.sum(saving, (s) => s.saving);
-  const productSpend = a.sum(products, (p) => p.spent);
-  const tips = [
-    ...a.storeComparison(products).filter((c) => c.gap >= 0.05).slice(0, 3).map(
-      (c) =>
-        `${c.product.name} costa il ${percent(c.gap)} in meno da ${c.stores[0]!.store} che da ${c.stores.at(-1)!.store}.`,
-    ),
-    ...a.unitPrices(products).slice(0, 3).map((g) => {
-      const best = g.options[0]!, worst = g.options.at(-1)!;
-      return `${capitalize(g.type)}: ${best.product.name} costa il ${percent(1 - best.price / worst.price)} in meno al ${g.unit} di ${worst.product.name}.`;
-    }),
-    ...saving.slice(0, 3).map(
-      (s) =>
-        `${s.product.name}: pagandolo sempre ${money(s.best.price)} (${s.best.store}) avresti risparmiato ${money(s.saving)}.`,
-    ),
-  ];
-  const none = (text: string) => <Txt tone="muted" size={14} style={{ textAlign: "center", paddingVertical: 24 }}>{text}</Txt>;
+  const losing = (view?.products ?? []).filter((p: { potentialSaving: number }) => p.potentialSaving >= 0.01);
+  const savingTotal = losing.reduce((s: number, p: { potentialSaving: number }) => s + p.potentialSaving, 0);
+  const productSpend = (view?.products ?? []).reduce((s: number, p: { totalSpent: number }) => s + p.totalSpent, 0);
+  const tips = view ? savingTips(view.products) : [];
+
+  const pstats: Product[] = view?.products ?? [];
+  const flow = view ? spendingFlow(view.lines, { otherStores: "Altri negozi", noStore: "Senza negozio" }) : { nodes: [], links: [] };
+  const nodeName = (n: { kind: string; name: string; category?: string }) =>
+    n.kind === "category" && n.category ? CATEGORY_LABEL[n.category as keyof typeof CATEGORY_LABEL] ?? n.name : n.name;
+  const bySource = view?.summary.bySource ?? [];
+  const inflation = personalInflation(pstats);
+  const ranking = savingsRanking(pstats);
+  const comparison = storeComparison(pstats);
+  const changes = priceChanges(pstats);
+  const unitGroups = formatComparison(pstats);
+  // Prezzi al pezzo e al kg non stanno sullo stesso asse: solo l'unità più comune.
+  const recurring = pstats.filter((p) => p.purchases >= 2);
+  const freqUnit = recurring.filter((p) => p.unit === "kg").length > recurring.length / 2 ? "kg" : "pz";
+  const freq = recurring.filter((p) => p.unit === freqUnit).map((p) => ({
+    x: p.purchases, y: p.averagePrice, size: p.totalSpent, label: p.label, color: categoryColor(p.category, t),
+  }));
+  const layout = useDashboardLayout();
+  const avoid = a.avoidability(lines);
+  const avoidTotal = a.sum(a.LEVELS, (l) => avoid.by[l]);
+  const spendDays = [...daily].filter(([, v]) => v > 0).sort((x, y) => x[0].localeCompare(y[0]));
+  // Solo con il periodo vuoto: distingue "nessuno scontrino in assoluto" da "nessuno nel periodo".
+  const allTime = useQuery({
+    queryKey: ["stats-all-time"],
+    queryFn: () => unwrap(api.GET("/v1/stats", { params: { query: { granularity: "year" } } })),
+    enabled: valid && Boolean(data.data) && allLines.length === 0,
+  });
+  const AddReceipt = (
+    <Button brand icon="plus" style={{ height: 44 }} onPress={() => router.push("/add")}>Aggiungi scontrino</Button>
+  );
+  const clearFilters = () => setFilters({ store: null, category: null });
 
   return (
     <Screen onRefresh={() => data.refetch()}>
       <PageHeader title="Dashboard" description="Dove vanno i tuoi soldi." />
-      <Card>
-        <Txt size={12} tone="muted" style={{ letterSpacing: 1 }}>PERIODO</Txt>
-        <Txt bold size={24}>{title}</Txt>
-        <Txt tone="muted" size={14}>{subtitle}</Txt>
-        <Choice
-          label="Scorciatoie del periodo" hideLabel options={["1", "3", "6", "12"] as const}
-          value={quick as "1" | "3" | "6" | "12" | null} labels={QUICK}
-          onChange={(n) => n && setMonths(SLIDER_MONTHS - Number(n), SLIDER_MONTHS - 1)}
-        />
-        <RangeSlider
-          count={SLIDER_MONTHS}
-          start={aligned ? startIdx : Math.max(0, months.findIndex((m) => m >= from.slice(0, 7)))}
-          end={aligned ? endIdx : SLIDER_MONTHS - 1}
-          onChange={setMonths}
-          labels={[monthShort(months[0]!), monthShort(months[6]!), monthShort(months[11]!)]}
-        />
-        <View style={{ height: 1, backgroundColor: t.border }} />
-        <Txt size={14} tone="muted">Oppure scegli le date esatte, anche oltre l'ultimo anno.</Txt>
-        <Row>
-          <DateField label="Dal" value={from} onChange={(v) => setRange({ ...range, from: v })} />
-          <DateField label="Al" value={to} onChange={(v) => setRange({ ...range, to: v })} />
-        </Row>
-      </Card>
-      {!valid ? (
-        <Txt tone="danger">La data finale è prima di quella iniziale.</Txt>
-      ) : (
-        <>
-          {stores.length ? (
+      <View style={{ gap: 32 }}>
+        <View style={{ gap: 12 }}>
+          <PeriodPicker months={months} from={from} to={to} onChange={(f, e) => setRange({ from: f, to: e })} />
+          {(data.isFetching && data.isPlaceholderData) || layout.customized ? (
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+            {data.isFetching && data.isPlaceholderData ? (
+              <View accessibilityRole="progressbar" style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <Spinner size={16} color={t.mutedForeground} />
+                <Txt size="sm" tone="muted">Caricamento delle statistiche…</Txt>
+              </View>
+            ) : <View />}
+            {layout.customized ? (
+              <Button variant="ghost" size="sm" icon="rotate-ccw" style={{ height: 44 }} onPress={layout.reset}>
+                Ripristina layout
+              </Button>
+            ) : null}
+          </View>
+          ) : null}
+          <View style={{ gap: 12 }}>
             <SelectField
-              label="Negozio" allLabel="Tutti i negozi" value={filters.store}
+              look="card" label="Negozio" allLabel="Tutti i negozi" value={filters.store}
               options={(filters.store && !stores.includes(filters.store) ? [filters.store, ...stores] : stores).map((s) => ({ value: s, label: s }))}
               onChange={(store) => setFilters({ ...filters, store })}
             />
-          ) : null}
-          <SelectField
-            label="Categoria" allLabel="Tutte le categorie" value={filters.category}
-            options={CATEGORIES.map((c) => ({ value: c, label: capitalize(c) }))}
-            onChange={(category) => setFilters({ ...filters, category: category as a.Filters["category"] })}
-          />
-          {filtered ? (
-            <Button kind="secondary" title="Togli i filtri" onPress={() => setFilters({ store: null, category: null })} />
-          ) : null}
-        </>
-      )}
+            <SelectField
+              look="card" label="Categoria" allLabel="Tutte le categorie" value={filters.category}
+              options={CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABEL[c] }))}
+              onChange={(category) => setFilters({ ...filters, category: category as a.Filters["category"] })}
+            />
+            <Button variant="ghost" icon="x" disabled={!filtered} style={{ height: 44 }} onPress={clearFilters}>
+              Togli i filtri
+            </Button>
+          </View>
+        </View>
       {!valid ? null : data.isError && !data.data ? (
         <ErrorCard error={data.error} retry={data.refetch} />
       ) : !data.data ? (
-        <Loading label="Caricamento delle statistiche…" />
+        <DashboardSkeleton />
       ) : (
         <>
-          {data.isError ? <ErrorCard error={data.error} retry={data.refetch} /> : null}
-          {data.isPlaceholderData ? <Loading /> : null}
           {data.data.truncated ? (
-            <Txt tone="warn">Il periodo ha troppi scontrini: i grafici usano solo i 50.000 più recenti. Scegli un periodo più breve.</Txt>
+            <Txt size="sm" style={{ backgroundColor: t.muted, borderRadius: tokens.radius.lg, paddingHorizontal: 12, paddingVertical: 8 }}>
+              Il periodo ha troppi scontrini: i grafici usano solo i 50.000 più recenti. Scegli un periodo più breve.
+            </Txt>
           ) : null}
-          {total.count === 0 ? (
+          {allLines.length === 0 && allTime.isPending ? (
+            <Skeleton height={320} radius={tokens.radius.xl} />
+          ) : allLines.length === 0 && allTime.data?.totals.nReceipts === 0 ? (
             <EmptyState
-              icon="dashboard"
-              title={filtered ? "Nessuno scontrino con questi filtri" : "Nessuna spesa nel periodo"}
-              description="Scegli un altro periodo oppure aggiungi uno scontrino."
-              action={<Button kind="brand" title="Aggiungi scontrino" onPress={() => router.push("/add")} />}
+              icon="layout-dashboard" title="Aggiungi il tuo primo scontrino"
+              description="Fotografa uno scontrino, carica un file o inseriscilo a mano: qui vedrai dove vanno i tuoi soldi."
+              action={AddReceipt}
+            />
+          ) : allLines.length === 0 ? (
+            <EmptyState
+              icon="layout-dashboard" title="Nessuna spesa nel periodo"
+              description="Scegli un altro periodo oppure aggiungi uno scontrino." action={AddReceipt}
+            />
+          ) : total.count === 0 ? (
+            <EmptyState
+              icon="funnel" title="Nessuno scontrino con questi filtri"
+              description="Nel periodo scelto non ci sono spese per questo negozio o categoria."
+              action={<Button variant="outline" style={{ height: 44 }} onPress={clearFilters}>Togli i filtri</Button>}
             />
           ) : (
             <>
-              <DashSection icon="sparkles" title="In sintesi" description="Come sta andando il mese e quanto potresti risparmiare.">
+              <DashSection key={`sparkles-${layout.version}`} icon="sparkles" title="In sintesi" description="Come sta andando il mese e quanto potresti risparmiare.">
                 <Hero
-                  total={money(total.total)}
-                  subtitle={`${days.length ? `${short(days[0]!)} – ${day(days.at(-1)!)}` : ""} · ${daily.size === 1 ? "1 giorno di spesa" : `${daily.size} giorni di spesa`}`}
+                  total={view?.summary.totals.total ?? total.total}
+                  subtitle={`${days.length ? formatDayRange(days[0]!, days.at(-1)!) : ""} · ${daily.size === 1 ? "1 giorno di spesa" : `${daily.size} giorni di spesa`}`}
                   series={series}
                   labels={seriesLabels}
                   items={[
-                    { icon: "receipt", label: "Scontrini", value: String(total.count) },
-                    { icon: "receipt", label: "Scontrino medio", value: money(total.average) },
-                    ...(days.length ? [{ icon: "calendar" as const, label: "Al giorno", value: money(total.total / days.length) }] : []),
+                    { icon: "receipt-text", label: "Scontrini", value: total.count, format: (v) => formatNumber(Math.round(v), 0) },
+                    { icon: "receipt", label: "Scontrino medio", value: total.average, format: money },
+                    ...(days.length ? [{ icon: "calendar-days" as const, label: "Al giorno", value: total.total / days.length, format: money }] : []),
                   ]}
                 />
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }} style={{ marginHorizontal: -16 }} >
-                  <View style={{ width: 4 }} />
-                  {h.biggest ? <HighlightCard icon="crown" label="Lo scontrino più alto" value={money(h.biggest.total)} detail={`${h.biggest.store}`} /> : null}
-                  {h.favorite ? <HighlightCard icon="store" label="Il tuo negozio" value={h.favorite.key} detail={h.favorite.receipts === 1 ? "1 visita" : `${h.favorite.receipts} visite`} /> : null}
-                  {h.topDay ? <HighlightCard icon="calendar" label="Il giorno più caro" value={money(h.topDay.total)} detail={day(h.topDay.key)} /> : null}
-                  {total.total > 0 ? <HighlightCard icon="chart" label="Il giorno in cui spendi di più" value={WEEKDAYS[topWeekday]!.toLowerCase()} detail={`${Math.round((weekdayTotals[topWeekday]! / total.total) * 100)}% della spesa`} /> : null}
-                  {h.mostBought ? <HighlightCard icon="package" label="Il più comprato" value={h.mostBought.name} detail={`${h.mostBought.purchases.length} volte`} /> : null}
-                  <View style={{ width: 4 }} />
-                </ScrollView>
+                {highlights.length ? (
+                  <ScrollView
+                    horizontal showsHorizontalScrollIndicator={false} overScrollMode="never" decelerationRate="fast"
+                    style={{ marginHorizontal: -16 }} contentContainerStyle={{ gap: 12, paddingHorizontal: 16, paddingBottom: 8 }}
+                  >
+                    {highlights.map((p, i) => <HighlightCard key={p.label} index={i} {...p} />)}
+                  </ScrollView>
+                ) : null}
                 {forecast ? (
                   <Forecast f={forecast} filtered={filtered} />
                 ) : history.isError ? (
-                  <ErrorCard error={history.error} retry={history.refetch} />
+                  <Section gap={8} style={{ alignItems: "flex-start" }}>
+                    <Txt weight="semibold">Previsione del periodo</Txt>
+                    <Txt size="sm" tone="muted">Previsione non disponibile.</Txt>
+                    <Button variant="outline" style={{ height: 44 }} onPress={() => void history.refetch()}>Riprova</Button>
+                  </Section>
                 ) : (
-                  <Loading />
+                  <Skeleton height={320} radius={tokens.radius.xl} />
                 )}
-                <Plain title="Risparmio potenziale" description="Se avessi pagato ogni prodotto sempre al miglior prezzo registrato nel periodo.">
-                  {saving.length ? (
+                <Section gap={8}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                    <Icon name="piggy-bank" size={20} color={t.saving} />
+                    <Txt weight="semibold">Risparmio potenziale</Txt>
+                  </View>
+                  <Txt size="sm" tone="muted">Se avessi pagato ogni prodotto sempre al miglior prezzo registrato nel periodo.</Txt>
+                  {losing.length === 0 ? (
+                    <Txt size="sm" tone="muted" style={{ marginTop: 8 }}>Nessuna differenza di prezzo: servono prodotti comprati più volte.</Txt>
+                  ) : (
                     <>
-                      <Txt bold size={24} tone="good">{money(savingTotal)}</Txt>
-                      <Txt size={14} tone="muted">
-                        su {saving.length === 1 ? "1 prodotto" : `${saving.length} prodotti`}
-                        {productSpend > 0 ? ` · ${Math.round((savingTotal / productSpend) * 100)}% della spesa per prodotti` : ""}
+                      <Txt size="3xl" weight="semibold" style={{ marginTop: 8, color: t.saving }}>{money(Math.round(savingTotal * 100) / 100)}</Txt>
+                      <Txt size="sm" tone="muted">
+                        {losing.length === 1 ? "su 1 prodotto" : `su ${losing.length} prodotti`} · {formatShare(productSpend > 0 ? (savingTotal / productSpend) * 100 : 0, 1)} della spesa per prodotti
                       </Txt>
                     </>
-                  ) : none("Nessuna differenza di prezzo: servono prodotti comprati più volte.")}
-                </Plain>
-                <Plain title="Consigli di risparmio" description="Generati dai tuoi scontrini, dal più conveniente.">
-                  {tips.length ? tips.map((tip) => <Txt key={tip}>• {tip}</Txt>) : none("Ancora nessun consiglio: servono prodotti comprati più volte o in negozi diversi.")}
-                </Plain>
+                  )}
+                </Section>
+                <Section gap={12}>
+                  <View>
+                    <Txt weight="semibold">Consigli di risparmio</Txt>
+                    <Txt size="sm" tone="muted">Generati dai tuoi scontrini, dal più conveniente.</Txt>
+                  </View>
+                  {tips.length === 0 ? (
+                    <Txt size="sm" tone="muted">Ancora nessun consiglio: servono prodotti comprati più volte o in negozi diversi.</Txt>
+                  ) : (
+                    <View style={{ gap: 8 }}>
+                      {tips.map((tip, i) => (
+                        <View key={i} style={{ flexDirection: "row", gap: 8 }}>
+                          <View style={{ marginTop: 2 }}>
+                            <Icon name={tip.kind === "increase" ? "trending-up" : "lightbulb"} size={16} color={tip.kind === "increase" ? t.increase : t.saving} />
+                          </View>
+                          <Txt size="sm" style={{ flex: 1 }}>{tipText(tip)}</Txt>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                </Section>
               </DashSection>
 
-              <DashSection icon="chart" title="Andamento generale" description="Dove vanno i soldi nel periodo scelto: mesi, categorie, negozi.">
+              <DashSection key={`chart-${layout.version}`} icon="chart" title="Andamento generale" description="Dove vanno i soldi nel periodo scelto: mesi, categorie, negozi.">
                 <ChartCard
                   title={yearly ? "Spesa per anno" : "Spesa per mese"} description="Totale speso in ogni periodo."
-                  table={<DataRows rows={[[yearly ? "Anno" : "Mese", "Importo", "Scontrini"], ...periodRows.map((r) => [r.label, money(r.value), String(r.n)])]} />}
+                  table={<DataRows rows={[[yearly ? "Anno" : "Mese", "Importo", "Scontrini"], ...periodRows.map((r) => [r.title, money(r.value), formatNumber(r.n, 0)])]} />}
                 >
                   <ColumnChart points={periodRows} />
                 </ChartCard>
                 <ChartCard
-                  title="Per categoria" description="Come si divide la spesa del periodo."
-                  table={<DataRows rows={[["Categoria", "Importo", "Quota"], ...a.totalsBy(lines, (l) => l.category).map((x) => [capitalize(x.key), money(x.total), `${total.total > 0 ? Math.round((x.total / total.total) * 100) : 0}%`])]} />}
+                  title="Per categoria"
+                  description={drill ? `Voci in ${CATEGORY_LABEL[drill as keyof typeof CATEGORY_LABEL] ?? capitalize(drill)}` : "Come si divide la spesa del periodo."}
+                  table={<DataRows rows={[["Categoria", "Importo", "Scontrini", "Quota"], ...a.totalsBy(lines, (l) => l.category).map((x) => [CATEGORY_LABEL[x.key as keyof typeof CATEGORY_LABEL] ?? capitalize(x.key), money(x.total), formatNumber(x.receipts, 0), formatShare(total.total > 0 ? (x.total / total.total) * 100 : 0, 1)])]} />}
                 >
-                  <Categories lines={lines} />
+                  <Categories lines={lines} open={drill} setOpen={setDrill} />
                 </ChartCard>
-                <ChartCard title="Esercenti principali" description="Gli esercenti dove hai speso di più.">
-                  <Merchants lines={lines} ranking={storeRanking} />
+                <ChartCard title="Esercenti principali" description={merchOpen ? `Voci da ${merchOpen}` : "Gli esercenti dove hai speso di più."}>
+                  <Merchants lines={lines} ranking={storeRanking} open={merchOpen} setOpen={setMerchOpen} />
                 </ChartCard>
-                <ChartCard title="Flusso della spesa" description="Da quale negozio a quale categoria vanno i tuoi soldi.">
-                  <Sankey
-                    links={a.flow(lines)} otherLabel="Altri negozi"
-                    storeColor={(s) => { const i = storeRanking.indexOf(s); return i >= 0 && i < t.series.length ? t.series[i]! : t.muted; }}
-                    categoryColorOf={(c) => categoryColor(c, t)}
-                  />
+                <ChartCard
+                  title="Flusso della spesa" description="Da quale negozio a quale categoria vanno i tuoi soldi."
+                  table={flow.links.length > 0 ? (
+                    <DataRows rows={[["Da", "A", "Importo"], ...[...flow.links].sort((x, y) => y.value - x.value).map((l) => [
+                      nodeName(flow.nodes[l.source]!), nodeName(flow.nodes[l.target]!), money(l.value),
+                    ])]} />
+                  ) : undefined}
+                >
+                  {flow.nodes.some((n) => n.kind === "store") && flow.links.length > 0 ? (
+                    <Sankey
+                      flow={flow} categoryLabel={(c) => CATEGORY_LABEL[c as keyof typeof CATEGORY_LABEL] ?? capitalize(c)}
+                      colorOf={(n) =>
+                        n.kind === "category" ? categoryColor(n.category ?? "", t)
+                          : n.store === "Altri negozi" || n.store === "Senza negozio" ? t.mutedForeground : storeColor(n.store ?? "")}
+                    />
+                  ) : none("Servono almeno un negozio e una categoria con spese.")}
                 </ChartCard>
-                <ChartCard title="Calendario della spesa" description="Ogni casella è un giorno: più è intensa, più hai speso.">
+                <ChartCard
+                  title="Calendario della spesa" description="Ogni casella è un giorno: più è intensa, più hai speso."
+                  table={spendDays.length ? <DataRows rows={[["Giorno", "Importo"], ...spendDays.map(([d, v]) => [short(d), money(v)])]} /> : undefined}
+                >
                   <Calendar lines={lines} from={from} to={spanTo >= from ? spanTo : to} />
                 </ChartCard>
                 <ChartCard title="Per sorgente" description="Come sono stati inseriti gli scontrini.">
-                  <RankBars
-                    rows={a.totalsBy(lines, (l) => l.source).map((x) => ({
-                      key: x.key, label: SOURCE_LABEL[x.key as a.ReceiptFact["source"]], value: x.total,
-                      detail: `${receipts(x.receipts)} · ${Math.round((x.total / total.total) * 100)}%`,
-                    }))}
-                  />
+                  {bySource.length === 0 ? none("Nessun dato nel periodo.") : (
+                    <BarList
+                      rows={bySource.map((x: { source: string; total: number; nReceipts: number }) => ({
+                        key: x.source, label: SOURCE_LABEL[x.source as keyof typeof SOURCE_LABEL] ?? x.source, value: x.total, color: t.chart2,
+                        detail: `${receipts(x.nReceipts)} · ${formatShare(total.total > 0 ? (x.total / total.total) * 100 : 0)}`,
+                      }))}
+                    />
+                  )}
                 </ChartCard>
               </DashSection>
 
-              <DashSection icon="scale" title="Spesa evitabile" description="Quanto di ciò che compri è essenziale, utile o superfluo, secondo la lettura degli scontrini.">
-                <ChartCard title="Indice di evitabilità" description="Quota della spesa che si poteva evitare: il superfluo conta per intero, l'utile per metà.">
-                  <AvoidabilityOverview lines={lines} />
+              <DashSection key={`scale-${layout.version}`} icon="scale" title="Spesa evitabile" description="Quanto di ciò che compri è essenziale, utile o superfluo, secondo la lettura degli scontrini.">
+                <ChartCard
+                  title="Indice di evitabilità"
+                  description={avoidOpen ? `Acquisti «${avoidOpen}» nel periodo` : "Quota della spesa che si poteva evitare: il superfluo conta per intero, l'utile per metà."}
+                  table={<DataRows rows={[["Livello", "Importo", "Quota"], ...a.LEVELS.map((l) => [capitalize(l), money(avoid.by[l]), formatShare(avoidTotal > 0 ? (avoid.by[l] / avoidTotal) * 100 : 0, 0)])]} />}
+                >
+                  <AvoidabilityOverview lines={lines} open={avoidOpen} setOpen={setAvoidOpen} />
                 </ChartCard>
-                <ChartCard title={yearly ? "Evitabilità per anno" : "Evitabilità per mese"} description="Spesa di ogni periodo divisa per livello di evitabilità.">
+                <ChartCard
+                  title={yearly ? "Evitabilità per anno" : "Evitabilità per mese"} description="Spesa di ogni periodo divisa per livello di evitabilità."
+                  table={<DataRows rows={[[yearly ? "Anno" : "Mese", ...a.LEVELS.map(capitalize)], ...periodKeys.map((k) => {
+                    const by = a.avoidability(lines.filter((l) => periodOf(l) === k)).by;
+                    return [yearly ? k : formatPeriodKey(k), ...a.LEVELS.map((l) => money(by[l]))];
+                  })]} />}
+                >
                   <AvoidabilityByPeriod lines={lines} periodOf={periodOf} label={(k) => (yearly ? k : monthShort(k))} />
                 </ChartCard>
               </DashSection>
 
-              <DashSection icon="package" title="Prodotto per prodotto" description="Dalle righe degli scontrini: quali prodotti pesano di più e dove li paghi meno.">
-                <ChartCard title="La tua inflazione" description="Quanto sono cambiati i prezzi dei prodotti che compri più volte, pesati su quanto spendi.">
-                  {(() => {
-                    const i = a.inflation(products);
-                    if (!i) return none("Ricompra gli stessi prodotti in giorni diversi per misurare la tua inflazione.");
-                    return (
-                      <>
-                        <Txt bold size={30}>{signed(i.rate)}</Txt>
-                        <Txt tone="muted">
-                          su {i.tracked === 1 ? "1 prodotto ricomprato" : `${i.tracked} prodotti ricomprati`} · {i.up.length} rincarati · {i.down.length} scesi
-                        </Txt>
-                        {[...i.up.slice(0, 5), ...i.down.slice(0, 5)].map((c) => (
-                          <Line
-                            key={c.product.key} title={c.product.name}
-                            detail={`${money(c.first)} il ${day(c.firstDay)} → ${money(c.last)} il ${day(c.lastDay)}`}
-                            value={signed(c.change)} tone={c.change > 0 ? "danger" : "good"}
-                          />
-                        ))}
-                      </>
-                    );
-                  })()}
+              <DashSection key={`package-${layout.version}`} icon="package" title="Prodotto per prodotto" description="Dalle righe degli scontrini: quali prodotti pesano di più e dove li paghi meno.">
+                <ChartCard
+                  title="La tua inflazione" description="Quanto sono cambiati i prezzi dei prodotti che compri più volte, pesati su quanto spendi."
+                  table={inflation ? <DataRows rows={[["Prodotto", "Variazione"], ...[...inflation.risers, ...inflation.fallers].map((m: { label: string; priceChange: number }) => [m.label, formatPercentChange(m.priceChange)])]} /> : undefined}
+                >
+                  <InflationBody products={pstats} />
                 </ChartCard>
-                <ChartCard title="Dove finiscono i soldi" description="I prodotti su cui hai speso di più nel periodo.">
-                  {products.length ? (
-                    <RankBars
-                      limit={10}
-                      rows={products.map((p) => ({
-                        key: p.key, label: p.name, value: p.spent, color: categoryColor(p.category, t),
-                        detail: `${capitalize(p.category)} · ${p.purchases.length === 1 ? "1 acquisto" : `${p.purchases.length} acquisti`} · ${money(p.spent / a.sum(p.purchases, (x) => x.quantity))}/pz`,
+                <ChartCard
+                  title="Dove finiscono i soldi" description="I prodotti su cui hai speso di più nel periodo."
+                  table={pstats.length ? <DataRows rows={[["Prodotto", "Importo", "Scontrini", "Prezzo"], ...pstats.map((p) => [p.label, money(p.totalSpent), formatNumber(p.purchases, 0), formatUnitPrice(p.averagePrice, p.unit)])]} /> : undefined}
+                >
+                  {pstats.length === 0 ? none("Nessuna riga prodotto nel periodo: gli scontrini letti dall'AI o inseriti con le righe compaiono qui.") : (
+                    <BarList
+                      rows={pstats.map((p) => ({
+                        key: p.key, label: p.label, value: p.totalSpent, color: categoryColor(p.category, t),
+                        detail: `${CATEGORY_LABEL[p.category as keyof typeof CATEGORY_LABEL] ?? p.category} · ${purchasesLabel(p.purchases)} · ${formatUnitPrice(p.averagePrice, p.unit)}`,
                       }))}
                     />
-                  ) : none("Nessuna riga prodotto nel periodo: gli scontrini letti dall'AI o inseriti con le righe compaiono qui.")}
+                  )}
                 </ChartCard>
-                <ChartCard title="Dove perdi di più" description="Differenza tra quanto hai pagato e il miglior prezzo registrato per lo stesso prodotto.">
-                  {saving.length ? (
-                    <RankBars
-                      limit={10} color={t.brand}
-                      rows={saving.map((s) => ({
-                        key: s.product.key, label: s.product.name, value: s.saving,
-                        detail: `miglior prezzo ${money(s.best.price)} (${s.best.store})`,
+                <ChartCard
+                  title="Dove perdi di più" description="Differenza tra quanto hai pagato e il miglior prezzo registrato per lo stesso prodotto."
+                  table={ranking.length ? <DataRows rows={[["Prodotto", "Risparmio potenziale", "Prezzo", "Negozio"], ...ranking.map((p) => [p.label, money(p.potentialSaving), formatUnitPrice(p.bestPrice, p.unit), p.bestMerchant ?? "Negozio sconosciuto"])]} /> : undefined}
+                >
+                  {ranking.length === 0 ? none("Nessuna differenza di prezzo: servono prodotti comprati più volte.") : (
+                    <BarList
+                      rows={ranking.map((p) => ({
+                        key: p.key, label: p.label, value: p.potentialSaving, color: t.saving, valueColor: t.saving,
+                        detail: `miglior prezzo ${formatUnitPrice(p.bestPrice, p.unit)}${p.bestMerchant ? ` (${p.bestMerchant})` : ""}`,
                       }))}
                     />
-                  ) : none("Nessuna differenza di prezzo: servono prodotti comprati più volte.")}
+                  )}
                 </ChartCard>
-                <ChartCard title="Stesso prodotto, negozi diversi" description="Prezzo medio per negozio; in verde il più economico.">
-                  {(() => {
-                    const list = a.storeComparison(products).slice(0, 8);
-                    if (!list.length) return none("Nessun prodotto con la stessa descrizione comprato in due negozi diversi.");
-                    return list.map((c) => (
-                      <View key={c.product.key} style={{ gap: 4 }}>
-                        <Txt bold>{c.product.name}</Txt>
-                        {c.stores.map((s, i) => (
-                          <Line
-                            key={s.store} title={s.store} value={money(s.price)}
-                            detail={i === 0 ? `${percent(c.gap)} in meno` : undefined} tone={i === 0 ? "good" : undefined}
-                          />
-                        ))}
-                      </View>
-                    ));
-                  })()}
+                <ChartCard
+                  title="Stesso prodotto, negozi diversi" description="Prezzo medio per negozio; in verde il più economico."
+                  table={comparison.length ? <DataRows rows={[["Prodotto", "Negozio", "Prezzo"], ...comparison.flatMap((r) => r.product.merchants.map((m: { merchant: string; averagePrice: number }) => [r.product.label, m.merchant, formatUnitPrice(m.averagePrice, r.product.unit)]))]} /> : undefined}
+                >
+                  <StoreComparisonBody products={pstats} colorOf={storeColor} />
                 </ChartCard>
-                <ChartCard title="Rincari e ribassi" description="Variazione del prezzo tra il primo e l'ultimo acquisto nel periodo.">
-                  {(() => {
-                    const list = a.priceChanges(products).filter((c) => Math.abs(c.change) >= 0.001).sort((x, y) => Math.abs(y.change) - Math.abs(x.change)).slice(0, 10);
-                    if (!list.length) return none("Nessun prodotto comprato in giorni diversi con un prezzo cambiato.");
-                    return list.map((c) => (
-                      <Line
-                        key={c.product.key} title={c.product.name}
-                        detail={`${money(c.first)} il ${day(c.firstDay)} → ${money(c.last)} il ${day(c.lastDay)}`}
-                        value={signed(c.change)} tone={c.change > 0 ? "danger" : "good"}
-                      />
-                    ));
-                  })()}
+                <ChartCard
+                  title="Rincari e ribassi" description="Variazione del prezzo tra il primo e l'ultimo acquisto nel periodo."
+                  table={changes.length ? <DataRows rows={[["Prodotto", "Variazione", "Prezzo"], ...changes.map((p) => [p.label, formatPercentChange(p.priceChange), `${formatUnitPrice(p.firstPrice, p.unit)} → ${formatUnitPrice(p.lastPrice, p.unit)}`])]} /> : undefined}
+                >
+                  {changes.length === 0 ? none("Nessun prodotto comprato in giorni diversi con un prezzo cambiato.") : (
+                    <BarList
+                      rows={changes.map((p) => {
+                        const up = p.priceChange > 0;
+                        return {
+                          key: p.key, label: p.label, value: p.priceChange, valueLabel: formatPercentChange(p.priceChange),
+                          color: up ? t.increase : t.saving, valueColor: up ? t.increase : t.saving,
+                          detail: `${formatUnitPrice(p.firstPrice, p.unit)} il ${day(p.firstDay)} → ${formatUnitPrice(p.lastPrice, p.unit)} il ${day(p.lastDay)}`,
+                        };
+                      })}
+                    />
+                  )}
                 </ChartCard>
                 <ChartCard title="Andamento del prezzo" description="Il prezzo pagato a ogni acquisto, per negozio.">
-                  <PriceHistory products={products} storeColor={(s) => { const i = storeRanking.indexOf(s); return i >= 0 && i < t.series.length ? t.series[i]! : t.muted; }} />
+                  <PriceHistory
+                    products={pstats} purchases={view?.purchases ?? []}
+                    colorOf={(s) => (s === null ? t.mutedForeground : storeColor(s))}
+                  />
                 </ChartCard>
-                <ChartCard title="Prezzo al kg e al litro" description="Formati e marche dello stesso tipo di prodotto confrontati sul prezzo al kg o al litro.">
-                  {(() => {
-                    const groups = a.unitPrices(products).slice(0, 6);
-                    if (!groups.length) return none("Servono almeno due prodotti dello stesso tipo con il formato scritto nella descrizione (es. \"500G\", \"1L\").");
-                    return groups.map((g) => {
-                      const max = g.options[g.options.length - 1]!.price;
-                      return (
-                        <View key={`${g.type}-${g.unit}`} style={{ gap: 6 }}>
-                          <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}>
-                            <Txt bold>{capitalize(g.type)}</Txt>
-                            <Txt size={12} bold style={{ color: t.good }}>{percent(g.gap / 100)} in meno</Txt>
-                          </View>
-                          {g.options.map((o, i) => (
-                            <View key={o.product.key} style={{ gap: 2 }}>
-                              <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
-                                <Txt size={12} numberOfLines={1} style={{ flex: 1 }}>{o.product.name}</Txt>
-                                <Txt size={12} bold={i === 0} style={i === 0 ? { color: t.good } : undefined}>
-                                  {i === 0 ? "✓ " : ""}{money(o.price)}/{g.unit}
-                                </Txt>
-                              </View>
-                              <View style={{ height: 8, borderRadius: 4, backgroundColor: t.soft }}>
-                                <View style={{ height: 8, borderRadius: 4, width: `${(o.price / max) * 100}%`, backgroundColor: i === 0 ? t.good : t.series[1] }} />
-                              </View>
-                            </View>
-                          ))}
-                        </View>
-                      );
-                    });
-                  })()}
+                <ChartCard
+                  title="Prezzo al kg e al litro"
+                  description="Formati e marche dello stesso tipo di prodotto (stessa prima parola) confrontati sul prezzo al kg o al litro."
+                  table={unitGroups.length ? <DataRows rows={[["Prodotto", "Prezzo"], ...unitGroups.flatMap((g) => g.products.map((p: Product) => [p.label, formatUnitPrice(p.measuredPrice!.value, g.unit)]))]} /> : undefined}
+                >
+                  <UnitPricesBody products={pstats} />
                 </ChartCard>
-                <ChartCard title="Acquisti frequenti" description="Quante volte compri un prodotto e quanto lo paghi in media: in alto a destra quelli su cui conviene concentrarsi. La dimensione è la spesa totale.">
-                  {(() => {
-                    const list = products.filter((p) => p.purchases.length > 1).sort((x, y) => y.purchases.length - x.purchases.length);
-                    if (!list.length) return none("Nessun prodotto comprato più di una volta nel periodo.");
-                    return (
-                      <Scatter
-                        points={list.map((p) => ({
-                          x: p.purchases.length, y: p.spent / a.sum(p.purchases, (q) => q.quantity),
-                          size: p.spent, label: p.name,
-                        }))}
-                      />
-                    );
-                  })()}
+                <ChartCard
+                  title="Acquisti frequenti"
+                  description="Quante volte compri un prodotto e quanto lo paghi in media: in alto a destra quelli su cui conviene concentrarsi. La dimensione è la spesa totale."
+                  table={freq.length ? <DataRows rows={[["Prodotto", "Acquisti", "Prezzo medio", "Spesa totale"], ...[...freq].sort((x, y) => y.size - x.size).map((p) => [p.label, formatNumber(p.x, 0), formatUnitPrice(p.y, freqUnit), money(p.size)])]} /> : undefined}
+                >
+                  {freq.length === 0 ? none("Nessun prodotto comprato più di una volta nel periodo.") : (
+                    <Scatter points={freq} formatPrice={(v) => formatUnitPrice(v, freqUnit)} />
+                  )}
                 </ChartCard>
               </DashSection>
             </>
           )}
         </>
       )}
+      </View>
     </Screen>
   );
 }
