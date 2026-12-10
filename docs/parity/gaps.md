@@ -1,6 +1,8 @@
 # Stato parità (condiviso)
 
-Fase corrente: 4 — prerequisiti: livello dati (a-e) e componenti base in corso.
+Fase corrente: 4 — implementazione. Livello dati (e3fbcb8..2ce672b, review ok) e componenti base (7567e46, review ok) su main; eccezioni protette chiuse (056ccd0).
+
+Ondata 1 (in corso): auth+shell, dashboard, receipts, receipt-detail+edit. Ondata 2: chat, reconciliation, settings*, add+manuale (dopo receipt-form).
 
 ## Decisioni utente (2026-12-10)
 - Approvate modifiche al livello dati: (a) sync-web-lib.sh + calcoli dashboard e periodi consumo, (b) stati coda upload, (c) testi errori auth, (d) validazione form e quadratura, (e) GET /v1/me. Eccezioni temporanee in protected-paths.txt, da rimuovere a fine fase 4.
@@ -23,27 +25,63 @@ Fase corrente: 4 — prerequisiti: livello dati (a-e) e componenti base in corso
 - Link footer Privacy/Cookie/Termini aprono il browser (nessuna schermata legale nell'app).
 - Back Android con dialog aperto chiude il dialog (nella TWA tornerebbe alla pagina precedente).
 
+## Eccezioni proposte (da approvare a fine fase 5)
+- Pull-to-refresh (index, receipts, accounts, receipt/[id]): in Chrome/TWA il gesto ricarica tutta la pagina; su Android fa un refetch che mantiene lista e filtri. Proposta: tenerlo.
+
+- Chiave API: secureTextEntry al posto di -webkit-text-security (pallini equivalenti).
+- Export JSON: foglio di condivisione Android al posto del download diretto (stesso nome file, mime, endpoint).
+- Dashboard: blur di picker e hero non riprodotti (sotto c'è sfondo uniforme: nessun pixel diverso); colori calendario con mix oklab approssimato sul composito della card (reviewer: accettabile).
+
+- Foto in più pezzi: Android li unisce in PDF nella coda (livello dati); la web li cuce in un unico JPEG con stato "Unione delle foto…".
+
+## Note pre-esistenti
+- Miniature scontrini: Android non applica `safeFileUrl` della web all'URL dell'immagine (era così prima della fase 4).
+
 ## Gap per schermata
 
 Dettaglio riga per riga (differenze, causa file:riga, correzione esatta): `docs/parity/gaps/A-auth-shell-dashboard-chat.md`, `docs/parity/gaps/B-receipts-add-settings.md`.
 
 | Schermata | Android | Gap alta / media / bassa | Dipende da | Esito |
 |---|---|---|---|---|
-| login | src/app/login.tsx | 5 / 4 / 0 | Screen auth, Field height/error; testi errore in src/lib/errors.ts (protetto) | aperto |
-| register | src/app/register.tsx | 7 / 5 / 0 | Screen auth, Checkbox Chrome (stato selezionato da catturare) | aperto |
-| auth callback | src/app/auth/callback.tsx | 0 / 0 / 1 | — | aperto |
-| shell / user menu | src/app/(tabs)/_layout.tsx | 0 / 0 / 2 | hook GET /v1/me (dati) | aperto |
-| dashboard | src/app/(tabs)/index.tsx, src/ui/dash.tsx, charts.tsx | 16 / 12 / 3 | Select, DateField, BarList, ChartTooltip, DataTable, AnimatedNumber; calcoli web in src/lib/shared (dati) | aperto |
-| chat | src/ui/chat-panel.tsx | 5 / 3 / 0 | Input multiline, DataTable | aperto |
-| receipts | src/app/(tabs)/receipts.tsx | 7 / 5 / 1 | Select, DateField, StatusBadge/SourceBadge | aperto |
-| receipt-detail (+ edit inline) | src/app/(tabs)/receipt/[id].tsx, edit.tsx, src/ui/receipt-form.tsx | 15 / 5 / 0 | Select, Field, DateField datetime, Dialog; validazione (dati?) | aperto |
-| reconciliation | src/app/(tabs)/accounts.tsx, src/ui/flow.tsx | 6 / 4 / 0 | Select, DateField, toast description, DataTable/details | aperto |
-| add (foto, file, coda) | src/app/(tabs)/add.tsx | 6 / 0 / 0 | Tabs, Progress; stati coda in src/lib/upload-queue.ts (dati) | aperto |
-| add-manuale | add.tsx (inline), manual.tsx → redirect | 5 / 0 / 0 | receipt-form condiviso col dettaglio; validazione (dati?) | aperto |
-| settings (nav) | src/ui/settings-shell.tsx | 1 / 0 / 0 | — | aperto |
-| settings-ai | src/app/(tabs)/settings-ai.tsx | 3 / 2 / 0 | Radio/Checkbox Chrome, Select, Section | aperto |
-| settings-usage | src/app/(tabs)/settings-usage.tsx | 2 / 1 / 0 | Select, Section; usage-period.ts (sync-web-lib, dati) | aperto |
-| settings-account | src/app/(tabs)/settings-account.tsx | 2 / 0 / 0 | Section, Dialog; expo-sharing per export | aperto |
+| login | src/app/login.tsx | 5 / 4 / 0 | Screen auth, Field height/error; testi errore in src/lib/errors.ts (protetto) | merged 70df5a3, attesa verifica visiva |
+| register | src/app/register.tsx | 7 / 5 / 0 | Screen auth, Checkbox Chrome (stato selezionato da catturare) | merged 70df5a3, attesa verifica visiva |
+| auth callback | src/app/auth/callback.tsx | 0 / 0 / 1 | — | merged 70df5a3, attesa verifica visiva |
+| shell / user menu | src/app/(tabs)/_layout.tsx | 0 / 0 / 2 | hook GET /v1/me (dati) | merged 70df5a3, attesa verifica visiva |
+| dashboard | src/app/(tabs)/index.tsx, src/ui/dash.tsx, charts.tsx | 16 / 12 / 3 | Select, DateField, BarList, ChartTooltip, DataTable, AnimatedNumber; calcoli web in src/lib/shared (dati) | in corso (ondata 1) |
+| chat | src/ui/chat-panel.tsx | 5 / 3 / 0 | Input multiline, DataTable | merged, attesa verifica visiva (tastiera nel Modal da verificare) |
+| receipts | src/app/(tabs)/receipts.tsx | 7 / 5 / 1 | Select, DateField, StatusBadge/SourceBadge | merged, attesa verifica visiva |
+| receipt-detail (+ edit inline) | src/app/(tabs)/receipt/[id].tsx, edit.tsx, src/ui/receipt-form.tsx | 15 / 5 / 0 | Select, Field, DateField datetime, Dialog; validazione (dati?) | merged, attesa verifica visiva |
+| reconciliation | src/app/(tabs)/accounts.tsx, src/ui/flow.tsx | 6 / 4 / 0 | Select, DateField, toast description, DataTable/details | merged, attesa verifica visiva (contenitore Sankey dipende da ChartCard dashboard) |
+| add (foto, file, coda) | src/app/(tabs)/add.tsx | 6 / 0 / 0 | Tabs, Progress; stati coda in src/lib/upload-queue.ts (dati) | merged, attesa verifica visiva |
+| add-manuale | add.tsx (inline), manual.tsx → redirect | 5 / 0 / 0 | receipt-form condiviso col dettaglio; validazione (dati?) | merged, attesa verifica visiva |
+| settings (nav) | src/ui/settings-shell.tsx | 1 / 0 / 0 | — | merged, attesa verifica visiva |
+| settings-ai | src/app/(tabs)/settings-ai.tsx | 3 / 2 / 0 | Radio/Checkbox Chrome, Select, Section | merged, attesa verifica visiva |
+| settings-usage | src/app/(tabs)/settings-usage.tsx | 2 / 1 / 0 | Select, Section; usage-period.ts (sync-web-lib, dati) | merged, attesa verifica visiva |
+| settings-account | src/app/(tabs)/settings-account.tsx | 2 / 0 / 0 | Section, Dialog; expo-sharing per export | merged, attesa verifica visiva |
 
 ## Prerequisito fase 4: componenti base mancanti (design-system-architect)
 Screen variante auth; Card titolo/descrizione ReactNode + Section con border; Field (height, labelSuffix, hint, error); Select; DateField/datetime stile Chrome; Tabs pieni con icone; Checkbox/Radio Chrome; toast description+action; Progress + barra quota; DataTable + Details; BarList, ChartTooltip, assi comuni, AnimatedNumber; badge stato/sorgente ed etichette web in src/ui.
+
+## Gap residui dopo merge
+| Schermata | Differenza | Causa | Priorità |
+|---|---|---|---|
+| login, register | nessun focus sul primo campo non valido dopo submit | Field non inoltra la ref (components.tsx) | bassa |
+| receipt-detail, add-manuale | errore solo su Categoria, Metodo o Data e ora non sposta il focus | Select e DateField non ricevono focus | bassa |
+| receipt-detail | refetch ogni 8 min per rinnovare l'URL firmato rimonta il viewer (zoom torna a 1); la web non lo fa | [id].tsx | bassa |
+
+## Da consolidare nei componenti base (design-system-architect, dopo merge dashboard)
+- Field: inoltrare ref (focus primo campo invalido); Select/DateField focusabili.
+- Badge: varianti piene emerald700/emerald400, destructive (red600 dark), amber400/amber950 (oggi SolidBadge locale in add.tsx).
+- Button: fondo personalizzato / variante ambra, px configurabile (oggi SolidButton locale in add.tsx; save px-6 nel form).
+- Icon: alias "check" = circle-check sbagliato; serve "check" lucide semplice.
+- ReceiptFormView: prop savedAction (azione toast "Apri scontrino") e onChange.
+- needsAiSettings/suggestsOwnKey: codici AI copiati in add.tsx → errors.ts (livello dati, chiedere).
+- Chat: costante cursore recharts #ccc e DURATION grafici → tokens/charts.tsx condivisi.
+- Combobox modello (settings-ai) → componente base se serve altrove.
+- DialogActions: opzione per disabilitare anche "Annulla" durante l'attesa (web: opacità .5).
+- receipt-form.tsx:246: nel form manuale niente icona Save e px 24 (web ManualEntryForm.tsx:84-90); icona solo in edit.
+- icons.tsx:14: togliere alias check→circle-check; verificare settings-ai.tsx:154,172,228 contro la web.
+- Badge prop colors {bg,fg}; Button props colors/px/radius; componente Circle (48 muted + icona 24, già in EmptyState).
+- Codici AI duplicati in add.tsx:48 e receipt/[id].tsx:24 → needsAiSettings/suggestsOwnKey in src/lib/errors.ts (protetto: chiedere).
+- Dimensione file in coda visibile solo dopo la preparazione: serve size in PickedFile (livello dati, bassa).
+- Dashboard rifiniture (review 8ca7470): evitabilità "su 100" ml-4, gap-x 12, formatNumber, barra h16 r-full segmenti premibili, nota non classificato; evitabilità per mese chip premibili gap4 px10, compact, periodi vuoti; ciambella gap16, righe r-md, bordo 2px; "Senza negozio" in fondo in grigio; previsione media sw1 opacity .6; drag: salto al rilascio da verificare in video; evitabilità senza update ottimistico; colore scorciatoie senza transizione 150ms; quantità "× 2" nel dettaglio; letterali raggi e glow slider.

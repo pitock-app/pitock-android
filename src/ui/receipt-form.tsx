@@ -1,180 +1,258 @@
-import { useState } from "react";
 import { useRouter } from "expo-router";
-import { Pressable, View } from "react-native";
-import { Icon } from "./icons";
-import { Button, DateField, ErrorText, Field, Row, Txt } from "./components";
-import { SelectField } from "./dash";
+import { useRef, useState } from "react";
+import { View } from "react-native";
+import { Button, Callout, DateField, Field, Select, Txt } from "./components";
+import { Icon as LucideIcon } from "./icons";
+import { AVOIDABILITY_LABEL, CATEGORY_LABEL, PAYMENT_METHOD_LABEL } from "./labels";
+import { toast } from "./toast";
 import { useTheme } from "./theme";
-import { AVOIDABILITIES, CATEGORIES, PAYMENT_METHODS, SIZE_UNITS } from "@/lib/format";
-import { emptyItem, type ItemForm, type ReceiptForm } from "@/lib/receipt-form";
-import { capitalize, parseNumber } from "@/lib/format";
+import { alpha, tokens } from "./tokens";
+import { errorMessage } from "@/lib/errors";
+import type { components } from "@/lib/schema";
+import {
+  emptyManualItem, formItemsMismatch, totalFromItems, validateManualForm, type ItemForm, type ReceiptForm,
+} from "@/lib/receipt-form";
+import { avoidabilities, categories, paymentMethods } from "@/lib/shared/enums";
+import { formatAmountInput, formatCurrency } from "@/lib/shared/format";
 
-const opts = (list: readonly string[], labels?: Record<string, string>) =>
-  list.map((value) => ({ value, label: labels?.[value] ?? capitalize(value) }));
+type S = components["schemas"];
 
-/** Modulo condiviso tra inserimento manuale e correzione. `onSave` può lanciare errori. */
-/** Indietro come sul sito: l'header dello stack è nascosto. */
+const choose = (labels: Record<string, string>, list: readonly string[], first: string) => [
+  { value: "", label: first },
+  ...list.map((value) => ({ value, label: labels[value]! })),
+];
+const CATEGORY_OPTIONS = choose(CATEGORY_LABEL, categories, "Scegli…");
+const ITEM_CATEGORY_OPTIONS = choose(CATEGORY_LABEL, categories, "Come lo scontrino");
+const AVOIDABILITY_OPTIONS = choose(AVOIDABILITY_LABEL, avoidabilities, "Non indicata");
+const PAYMENT_OPTIONS = choose(PAYMENT_METHOD_LABEL, paymentMethods, "Scegli…");
+
+/** Indietro come la web (useBack): torna indietro, o all'elenco se non c'è una schermata precedente. */
 export function BackLink() {
-  const t = useTheme();
   const router = useRouter();
   return (
-    <Pressable
-      accessibilityRole="button" onPress={() => router.back()}
-      style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 }}
+    <Button
+      variant="ghost" icon="arrow-left" style={{ height: 44, alignSelf: "flex-start", marginLeft: -8, marginBottom: 8 }}
+      onPress={() => (router.canGoBack() ? router.back() : router.replace("/receipts"))}
     >
-      <Icon name="arrow-left" size={18} color={t.text} />
-      <Txt>Indietro</Txt>
-    </Pressable>
+      Indietro
+    </Button>
   );
 }
 
+/**
+ * Form di scontrino condiviso da correzione (ExtractionForm) e inserimento manuale (ManualEntryForm).
+ * Validazione come la web (`validateManualForm`): gli errori compaiono al primo invio e poi si
+ * aggiornano a ogni modifica. `onSave` riceve il form e il corpo già validato; se lancia, l'errore
+ * compare sotto il pulsante.
+ */
 export function ReceiptFormView({
-  initial, onSave, editing, submitLabel = "Salva modifiche",
+  initial, onSave, mode = "manual", submitLabel, savedMessage, autoFocus,
 }: {
-  initial: ReceiptForm; onSave: (form: ReceiptForm) => Promise<void>; editing?: boolean;
+  initial: ReceiptForm;
+  onSave: (form: ReceiptForm, input: S["ManualReceiptInput"]) => Promise<ReceiptForm | void>;
+  /** "edit": "Salva modifiche" / "Modifiche salvate."; "manual": "Salva scontrino" / "Scontrino salvato.". */
+  mode?: "edit" | "manual";
   submitLabel?: string;
+  savedMessage?: string;
+  /** Focus sull'Esercente all'apertura (link "Correggi"). */
+  autoFocus?: boolean;
 }) {
   const t = useTheme();
+  const edit = mode === "edit";
   const [form, setForm] = useState(initial);
-  const [error, setError] = useState<unknown>(null);
+  const [submitted, setSubmitted] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (patch: Partial<ReceiptForm>) => setForm((old) => ({ ...old, ...patch }));
   const setItem = (index: number, patch: Partial<ItemForm>) =>
-    setForm((old) => ({
-      ...old,
-      items: old.items.map((item, i) => (i === index ? { ...item, ...patch } : item)),
-    }));
+    setForm((old) => ({ ...old, items: old.items.map((item, i) => (i === index ? { ...item, ...patch } : item)) }));
+
+  const refs = useRef<Record<string, { focus(): void } | null>>({});
+  // React 19: ref come prop, passa da Field a Input fino al TextInput.
+  const reg = (key: string) => ({ ref: (el: { focus(): void } | null) => { refs.current[key] = el; } }) as object;
+  const validation = validateManualForm(form);
+  const errors = submitted && !validation.ok ? validation.errors : {};
+  const mismatch = formItemsMismatch(form);
+
+  const computeTotal = () => {
+    const total = totalFromItems(form.items);
+    if (total === null) return toast.info("Nessuna riga con un importo da sommare.");
+    set({ total: formatAmountInput(total) });
+  };
 
   const save = async () => {
+    setSubmitted(true);
+    if (!validation.ok) {
+      // Come react-hook-form: focus sul primo campo con errore (Select e DateField non hanno focus).
+      const order = ["merchantName", "purchasedAt", "total", "currency", "category", "paymentMethod", "merchantVat", "taxTotal", "notes"];
+      const rows = form.items.flatMap((_, i) => ["description", "quantity", "unitPrice", "amount", "vatRate"].map((f) => `items.${i}.${f}`));
+      const first = [...order, ...rows].find((k) => validation.errors[k] && refs.current[k]);
+      if (first) refs.current[first]?.focus();
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      await onSave(form);
+      const next = await onSave(form, validation.input);
+      if (next) {
+        setForm(next);
+        setSubmitted(false);
+      }
+      toast.success(savedMessage ?? (edit ? "Modifiche salvate." : "Scontrino salvato."));
     } catch (err) {
-      setError(err);
+      setError(errorMessage(err));
     } finally {
       setBusy(false);
     }
   };
-  // Tastiera completa: quella numerica di alcuni telefoni non ha la virgola o il segno meno.
-  const numeric = { keyboardType: "default", autoCorrect: false } as const;
 
-  const sum = () => {
-    const total = form.items.reduce((acc, i) => acc + (parseNumber(i.amount) ?? 0), 0);
-    set({ total: String(Math.round(total * 100) / 100).replace(".", ",") });
-  };
+  const decimal = { keyboardType: "decimal-pad", autoComplete: "off" } as const;
+  const dateValue = form.day && form.time ? `${form.day}T${form.time}` : form.day;
 
   return (
-    <View style={{ gap: 16 }}>
-      <Field
-        label="Esercente" value={form.merchantName} maxLength={200}
-        onChangeText={(merchantName) => set({ merchantName })}
-      />
-      <DateField
-        label="Data e ora" value={form.day} onChange={(day) => set({ day })}
-      />
-      <Field
-        label="Ora (HH:MM, facoltativa)" value={form.time} maxLength={5} placeholder="14:30"
-        autoCorrect={false} onChangeText={(time) => set({ time })}
-      />
-      <Row>
-        <Field label="Totale" value={form.total} {...numeric} onChangeText={(total) => set({ total })} />
+    <View style={{ gap: 24 }}>
+      <View style={{ gap: 16 }}>
         <Field
-          label="Valuta" value={form.currency} maxLength={3} autoCapitalize="characters"
-          onChangeText={(currency) => set({ currency })}
+          {...reg("merchantName")} label="Esercente" value={form.merchantName} error={errors.merchantName} autoFocus={autoFocus}
+          autoComplete="organization" onChangeText={(merchantName) => set({ merchantName })}
         />
-      </Row>
-      <Txt size={12} tone="muted">Usa la virgola per i decimali, es. 12,50.</Txt>
-      <SelectField
-        label="Categoria" noAll allLabel="Nessuna" value={form.category}
-        options={opts(CATEGORIES)} onChange={(category) => set({ category: category as ReceiptForm["category"] })}
-      />
-      <SelectField
-        label="Evitabilità (facoltativo)" allLabel="Non classificato" value={form.avoidability}
-        options={opts(AVOIDABILITIES)}
-        onChange={(avoidability) => set({ avoidability: avoidability as ReceiptForm["avoidability"] })}
-      />
-      <SelectField
-        label="Metodo di pagamento" noAll allLabel="Nessuno" value={form.paymentMethod}
-        options={opts(PAYMENT_METHODS)}
-        onChange={(paymentMethod) => set({ paymentMethod: paymentMethod as ReceiptForm["paymentMethod"] })}
-      />
-      <Row>
-        <Field
-          label="Insegna" value={form.merchantBrand} maxLength={100}
-          onChangeText={(merchantBrand) => set({ merchantBrand })}
+        <DateField
+          label="Data e ora" mode="datetime" value={dateValue} error={errors.purchasedAt}
+          onChange={(v) => { const [day = "", time = ""] = v.split("T"); set({ day, time }); }}
         />
-        <Field
-          label="Partita IVA (facoltativo)" value={form.merchantVat} maxLength={32}
-          onChangeText={(merchantVat) => set({ merchantVat })}
-        />
-      </Row>
-      {editing ? (
-        <Field
-          label="Indirizzo" value={form.merchantAddress} maxLength={500}
-          onChangeText={(merchantAddress) => set({ merchantAddress })}
-        />
-      ) : null}
-      <Field
-        label="IVA totale (facoltativo)" value={form.taxTotal} {...numeric}
-        onChangeText={(taxTotal) => set({ taxTotal })}
-      />
-      <Field
-        label="Note (facoltativo)" value={form.notes} maxLength={2000} multiline
-        onChangeText={(notes) => set({ notes })}
-      />
-      <View style={{ gap: 4 }}>
-        <Txt bold size={18}>Righe</Txt>
-        <Txt size={14} tone="muted">Facoltative: i singoli articoli dello scontrino.</Txt>
-      </View>
-      {form.items.map((item, i) => (
-        <View
-          key={i}
-          style={{ gap: 12, padding: 12, borderWidth: 1, borderColor: t.border, borderRadius: 12, backgroundColor: t.soft }}
-        >
+        <View style={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }}>
           <Field
-            label="Descrizione" value={item.description} maxLength={500}
-            onChangeText={(description) => setItem(i, { description })}
+            label="Totale" hint="Usa la virgola per i decimali, es. 12,50." placeholder="0,00" value={form.total}
+            error={errors.total} {...decimal} style={{ flex: 1 }} onChangeText={(total) => set({ total })}
           />
-          <SelectField
-            label="Categoria prodotto" allLabel="Come lo scontrino" value={item.category}
-            options={opts(CATEGORIES)}
-            onChange={(category) => setItem(i, { category: category as ItemForm["category"] })}
-          />
-          <SelectField
-            label="Evitabilità" allLabel="Non classificato" value={item.avoidability}
-            options={opts(AVOIDABILITIES)}
-            onChange={(avoidability) => setItem(i, { avoidability: avoidability as ItemForm["avoidability"] })}
-          />
-          <Row>
-            <Field label="Quantità" value={item.quantity} {...numeric} onChangeText={(quantity) => setItem(i, { quantity })} />
-            <Field label="Prezzo unitario" value={item.unitPrice} {...numeric} onChangeText={(unitPrice) => setItem(i, { unitPrice })} />
-          </Row>
-          <Row>
-            <Field label="Importo" value={item.amount} {...numeric} onChangeText={(amount) => setItem(i, { amount })} />
-            <Field label="Aliquota IVA %" value={item.vatRate} {...numeric} onChangeText={(vatRate) => setItem(i, { vatRate })} />
-          </Row>
-          <Row>
-            <Field label="Marca" value={item.brand} maxLength={100} onChangeText={(brand) => setItem(i, { brand })} />
-            <Field label="Formato" value={item.size} {...numeric} onChangeText={(size) => setItem(i, { size })} />
-          </Row>
-          <SelectField
-            label="Unità del formato" allLabel="Nessuna" value={item.sizeUnit}
-            options={opts(SIZE_UNITS, { g: "g", kg: "kg", ml: "ml", cl: "cl", l: "l", pz: "pz" })}
-            onChange={(sizeUnit) => setItem(i, { sizeUnit: sizeUnit as ItemForm["sizeUnit"] })}
-          />
-          <Button
-            kind="danger" title={`Elimina riga ${i + 1}`}
-            onPress={() => set({ items: form.items.filter((_, index) => index !== i) })}
+          <Field
+            label="Valuta" value={form.currency} error={errors.currency} maxLength={3} autoCapitalize="characters"
+            autoComplete="off" style={{ width: 96 }} onChangeText={(currency) => set({ currency: currency.toUpperCase() })}
           />
         </View>
-      ))}
-      {form.items.length < 500 ? (
-        <Button kind="secondary" title="Aggiungi riga" onPress={() => set({ items: [...form.items, emptyItem()] })} />
+        <Field label="Categoria" error={errors.category}>
+          {(c) => (
+            <Select
+              {...c} value={form.category ?? ""} options={CATEGORY_OPTIONS}
+              onChange={(v) => set({ category: (v || null) as ReceiptForm["category"] })}
+            />
+          )}
+        </Field>
+        <Field label="Evitabilità" labelSuffix="facoltativo">
+          {(c) => (
+            <Select
+              {...c} value={form.avoidability ?? ""} options={AVOIDABILITY_OPTIONS}
+              onChange={(v) => set({ avoidability: (v || null) as ReceiptForm["avoidability"] })}
+            />
+          )}
+        </Field>
+        <Field label="Metodo di pagamento" error={errors.paymentMethod}>
+          {(c) => (
+            <Select
+              {...c} value={form.paymentMethod ?? ""} options={PAYMENT_OPTIONS}
+              onChange={(v) => set({ paymentMethod: (v || null) as ReceiptForm["paymentMethod"] })}
+            />
+          )}
+        </Field>
+        <Field
+          {...reg("merchantVat")} label="Partita IVA" labelSuffix="facoltativo" value={form.merchantVat} error={errors.merchantVat}
+          autoComplete="off" onChangeText={(merchantVat) => set({ merchantVat })}
+        />
+        <Field
+          {...reg("taxTotal")} label="IVA totale" labelSuffix="facoltativo" placeholder="0,00" value={form.taxTotal}
+          error={errors.taxTotal} {...decimal} onChangeText={(taxTotal) => set({ taxTotal })}
+        />
+        <Field
+          {...reg("notes")} label="Note" labelSuffix="facoltativo" value={form.notes} error={errors.notes} multiline
+          onChangeText={(notes) => set({ notes })}
+        />
+      </View>
+
+      <View style={{ gap: 12 }}>
+        <Txt weight="semibold">Righe</Txt>
+        <Txt size="sm" tone="muted" style={{ marginTop: -4 }}>Facoltative: i singoli articoli dello scontrino.</Txt>
+        {form.items.map((item, i) => {
+          const at = `items.${i}.`;
+          return (
+            <View
+              key={i} accessibilityLabel={`Riga ${i + 1}`}
+              style={{
+                gap: 12, padding: 12, borderWidth: 1, borderColor: t.border, borderRadius: tokens.radius.lg,
+                backgroundColor: alpha(t.muted, 0.4),
+              }}
+            >
+              <Field
+                {...reg(`${at}description`)} label="Descrizione" value={item.description} error={errors[`${at}description`]}
+                onChangeText={(description) => setItem(i, { description })}
+              />
+              <Field label="Categoria prodotto" error={errors[`${at}category`]}>
+                {(c) => (
+                  <Select
+                    {...c} value={item.category ?? ""} options={ITEM_CATEGORY_OPTIONS}
+                    onChange={(v) => setItem(i, { category: (v || null) as ItemForm["category"] })}
+                  />
+                )}
+              </Field>
+              <Field label="Evitabilità">
+                {(c) => (
+                  <Select
+                    {...c} value={item.avoidability ?? ""} options={AVOIDABILITY_OPTIONS}
+                    onChange={(v) => setItem(i, { avoidability: (v || null) as ItemForm["avoidability"] })}
+                  />
+                )}
+              </Field>
+              <Field
+                {...reg(`${at}quantity`)} label="Quantità" value={item.quantity} error={errors[`${at}quantity`]} keyboardType="decimal-pad"
+                onChangeText={(quantity) => setItem(i, { quantity })}
+              />
+              <Field
+                {...reg(`${at}unitPrice`)} label="Prezzo unitario" value={item.unitPrice} error={errors[`${at}unitPrice`]} keyboardType="decimal-pad"
+                onChangeText={(unitPrice) => setItem(i, { unitPrice })}
+              />
+              <Field
+                {...reg(`${at}amount`)} label="Importo" value={item.amount} error={errors[`${at}amount`]} keyboardType="decimal-pad"
+                onChangeText={(amount) => setItem(i, { amount })}
+              />
+              <Field
+                {...reg(`${at}vatRate`)} label="Aliquota IVA %" value={item.vatRate} error={errors[`${at}vatRate`]} keyboardType="decimal-pad"
+                onChangeText={(vatRate) => setItem(i, { vatRate })}
+              />
+              <Button
+                variant="ghost" size="icon" icon="trash" accessibilityLabel={`Rimuovi la riga ${i + 1}`}
+                style={{ width: 44, height: 44, alignSelf: "flex-start" }}
+                onPress={() => set({ items: form.items.filter((_, index) => index !== i) })}
+              />
+            </View>
+          );
+        })}
+        <Button
+            variant="outline" icon="plus" style={{ height: 44, alignSelf: "flex-start" }}
+            onPress={() => set({ items: [...form.items, emptyManualItem()] })}
+          >
+            Aggiungi riga
+          </Button>
+      </View>
+
+      {mismatch ? (
+        <Callout>
+          {`La somma delle righe (${formatCurrency(mismatch.sum)}) non coincide con il totale (${formatCurrency(mismatch.total)}): differenza di ${formatCurrency(Math.abs(mismatch.difference))}. Controlla che non manchino righe o che non ce ne siano di ripetute, oppure usa "Calcola totale dalle righe".`}
+        </Callout>
       ) : null}
-      {form.items.length ? <Button kind="secondary" title="Calcola totale dalle righe" onPress={sum} /> : null}
-      <ErrorText error={error} />
-      <Button title={submitLabel} busy={busy} onPress={() => void save()} />
+
+      <View style={{ gap: 12, borderTopWidth: 1, borderTopColor: t.border, paddingTop: 16 }}>
+        <Button variant="outline" icon="calculator" style={{ height: 44 }} onPress={computeTotal}>
+          Calcola totale dalle righe
+        </Button>
+        <Button brand icon="save" style={{ height: 44 }} disabled={busy} onPress={() => void save()}>
+          {busy ? "Salvataggio…" : (submitLabel ?? (edit ? "Salva modifiche" : "Salva scontrino"))}
+        </Button>
+      </View>
+      {error ? (
+        <View accessibilityRole="alert" style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <LucideIcon name="triangle-alert" size={16} color={t.destructive} />
+          <Txt size="sm" tone="danger" style={{ flex: 1 }}>{error}</Txt>
+        </View>
+      ) : null}
     </View>
   );
 }

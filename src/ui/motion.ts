@@ -58,7 +58,14 @@ export const DURATION = {
   s1000: 1000,
   /** animate-pulse. */
   pulse: 2000,
+  /** Barre di recharts: animationDuration 400. */
+  chartBar: 400,
+  /** Linea e torta di recharts: animationDuration 1500. */
+  chart: 1500,
 } as const;
+
+/** Torta di recharts: animationBegin 400ms. */
+export const CHART_PIE_BEGIN = 400;
 
 /** Delay tra elementi in sequenza: Highlights `i * 70ms`. */
 export const STAGGER = 70;
