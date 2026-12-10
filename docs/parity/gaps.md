@@ -32,6 +32,8 @@ Ondata 1 (in corso): auth+shell, dashboard, receipts, receipt-detail+edit. Ondat
 - Export JSON: foglio di condivisione Android al posto del download diretto (stesso nome file, mime, endpoint).
 - Dashboard: stato "Aggiungi il tuo primo scontrino" assente (nessuna API in lib per il conteggio di sempre); mostra sempre "Nessuna spesa nel periodo".
 
+- Foto in più pezzi: Android li unisce in PDF nella coda (livello dati); la web li cuce in un unico JPEG con stato "Unione delle foto…".
+
 ## Note pre-esistenti
 - Miniature scontrini: Android non applica `safeFileUrl` della web all'URL dell'immagine (era così prima della fase 4).
 
@@ -77,3 +79,8 @@ Screen variante auth; Card titolo/descrizione ReactNode + Section con border; Fi
 - Chat: costante cursore recharts #ccc e DURATION grafici → tokens/charts.tsx condivisi.
 - Combobox modello (settings-ai) → componente base se serve altrove.
 - DialogActions: opzione per disabilitare anche "Annulla" durante l'attesa (web: opacità .5).
+- receipt-form.tsx:246: nel form manuale niente icona Save e px 24 (web ManualEntryForm.tsx:84-90); icona solo in edit.
+- icons.tsx:14: togliere alias check→circle-check; verificare settings-ai.tsx:154,172,228 contro la web.
+- Badge prop colors {bg,fg}; Button props colors/px/radius; componente Circle (48 muted + icona 24, già in EmptyState).
+- Codici AI duplicati in add.tsx:48 e receipt/[id].tsx:24 → needsAiSettings/suggestsOwnKey in src/lib/errors.ts (protetto: chiedere).
+- Dimensione file in coda visibile solo dopo la preparazione: serve size in PickedFile (livello dati, bassa).
