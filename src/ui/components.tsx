@@ -1,5 +1,5 @@
 import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
-import { useState, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import {
   KeyboardAvoidingView, Pressable, RefreshControl, ScrollView, Text, TextInput, View,
   type DimensionValue, type StyleProp, type TextInputProps, type TextProps, type TextStyle, type ViewStyle,
@@ -72,15 +72,33 @@ export const Label = ({ children, style }: { children: ReactNode; style?: StyleP
 
 // ---------------------------------------------------------------- pagina
 
+/** Vero dentro la shell (tab): l'header trasparente di 56dp sta sopra il contenuto. */
+export const ShellContext = createContext(false);
+/** Altezza dell'header mobile (h-14). */
+export const HEADER_HEIGHT = 56;
+
 /**
- * `<main>` della web: pt-6, px max(1rem, safe-area), pb 6rem + safe-area (spazio sotto la
- * bottom nav fissa). `top` aggiunge la barra di stato quando non c'è l'header dell'app.
+ * Padding di `<main>` della web: pt-6, px max(1rem, safe-area), pb 6rem + safe-area (spazio sotto
+ * la bottom nav fissa). Nella shell il contenuto scorre sotto header e nav, come la pagina sotto
+ * l'header sticky e la nav fissa della web; fuori (`top`) si aggiunge la barra di stato.
  */
+export function useContentInsets(top?: boolean) {
+  const insets = useSafeAreaInsets();
+  const shell = useContext(ShellContext);
+  const above = shell ? insets.top + HEADER_HEIGHT : top ? insets.top : 0;
+  return {
+    paddingTop: above + 24,
+    paddingBottom: insets.bottom + 96,
+    paddingLeft: Math.max(16, insets.left),
+    paddingRight: Math.max(16, insets.right),
+  };
+}
+
 export function Screen({
   children, top, onRefresh, gap = 24,
 }: { children: ReactNode; top?: boolean; onRefresh?: () => Promise<unknown>; gap?: number }) {
   const t = useTheme();
-  const insets = useSafeAreaInsets();
+  const padding = useContentInsets(top);
   const [refreshing, setRefreshing] = useState(false);
   const refresh = async () => {
     setRefreshing(true);
@@ -95,16 +113,12 @@ export function Screen({
       <ScrollView
         keyboardShouldPersistTaps="handled"
         overScrollMode="never"
-        contentContainerStyle={{
-          gap,
-          paddingTop: (top ? insets.top : 0) + 24,
-          paddingBottom: insets.bottom + 96,
-          paddingLeft: Math.max(16, insets.left),
-          paddingRight: Math.max(16, insets.right),
-        }}
+        contentContainerStyle={{ gap, ...padding }}
         refreshControl={
           onRefresh ? (
-            <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />
+            <RefreshControl
+              refreshing={refreshing} onRefresh={() => void refresh()} progressViewOffset={padding.paddingTop - 24}
+            />
           ) : undefined
         }
       >
@@ -112,12 +126,6 @@ export function Screen({
       </ScrollView>
     </KeyboardAvoidingView>
   );
-}
-
-/** Padding inferiore delle liste che non usano Screen (FlatList): come `<main>`. */
-export function useContentInsets() {
-  const insets = useSafeAreaInsets();
-  return { paddingTop: 24, paddingBottom: insets.bottom + 96, paddingLeft: Math.max(16, insets.left), paddingRight: Math.max(16, insets.right) };
 }
 
 // ---------------------------------------------------------------- card

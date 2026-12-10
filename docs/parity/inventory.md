@@ -12,21 +12,21 @@ Keyframes: dash-grow, dash-draw, land-*, spin, pulse, enter, exit, swipe-out-*, 
 
 Fuori perimetro (non esistono nell'app Android): `/` landing, `/onboarding`, `/legal`, `/cookie`.
 | ricevute | /receipts | src/app/(tabs)/receipts.tsx | default, dark, loading, empty, error, filtri-ricerca, pressed-riga, scroll; video scroll, list-to-detail | filtri sempre visibili (4 select nativi); card `hover:bg-muted/40`, nessuna scala |
-| ricevute | /receipts/[id] | src/app/receipt/[id].tsx (+ edit.tsx: il form web è inline nel dettaglio) | default, dark, caricamento, errore-404, form-focus, dialog-elimina(-cancel), dialog-rilancia; video ingresso, dialog | AlertDialog: overlay fade 100ms `bg-black/10` + `backdrop-blur-xs`, content fade+zoom-95 100ms. Cambio route senza animazione |
+| ricevute | /receipts/[id] | src/app/(tabs)/receipt/[id].tsx (+ edit.tsx: il form web è inline nel dettaglio) | default, dark, caricamento, errore-404, form-focus, dialog-elimina(-cancel), dialog-rilancia; video ingresso, dialog | AlertDialog: overlay fade 100ms `bg-black/10` + `backdrop-blur-xs`, content fade+zoom-95 100ms. Cambio route senza animazione |
 | riconciliazione | /reconciliation | src/app/(tabs)/accounts.tsx | default, dark, loading, empty, error, form-conto, dialog-elimina-conto, scroll | Sankey recharts, link `transition stroke-opacity 200ms` |
 | aggiungi | /add (tab Foto) | src/app/(tabs)/add.tsx | default, dark; video cambio-tab, ingresso | CameraCapture: "Scatta foto" + fallback file |
 | aggiungi | /add (tab File) | src/app/(tabs)/add.tsx | default, dark, coda-{elaborazione,pronto,pronto-dark,errore-estrazione,errore-upload,caricamento,duplicato} | stato "in coda" transitorio, non catturato; spinner Loader2 animate-spin |
-| aggiungi | /add (tab Manuale) | src/app/receipt/manual.tsx | default, dark, campo-focus, errori-validazione(-dark), riga-aggiunta; video righe | validazione client-side |
+| aggiungi | /add (tab Manuale) | src/app/(tabs)/receipt/manual.tsx | default, dark, campo-focus, errori-validazione(-dark), riga-aggiunta; video righe | validazione client-side |
 | impostazioni | /settings → redirect /settings/ai | src/app/(tabs)/settings.tsx | = settings-ai; video cambio-tab | tab orizzontali (SettingsNav) |
 | impostazioni | /settings/ai | src/app/(tabs)/settings-ai.tsx | default, dark, caricamento, errore, campo-focus | |
 | impostazioni | /settings/usage | src/app/(tabs)/settings-usage.tsx | default, dark, caricamento, errore (parziale: /v1/usage/calls non mockato) | |
 | impostazioni | /settings/account | src/app/(tabs)/settings-account.tsx | default, dark, dialogo-elimina(-dark); video dialogo | nessuna chiamata dati: caricamento/errore = default |
 | shell | (in /dashboard) | src/app/(tabs)/_layout.tsx, src/app/_layout.tsx | nav-{dashboard,add,receipts,reconciliation}, nav-dashboard-dark, usermenu-aperto(-dark); video usermenu | "Chiedi" in nav = dialog chat, non rotta; UserMenu base-ui Menu.Popup, 100ms fade+zoom-95 |
 | dashboard | /dashboard | src/app/(tabs)/index.tsx | default, dark, caricamento, vuoto, errore, periodo-3mesi, tooltip, card-chiusa, drag, scroll, toast; video ingresso, caricamento, periodo, tooltip, collassa, drag, scroll, toast | layout card solo in localStorage; full ~9890px |
-| chat | dialog in (app)/layout | src/app/(tabs)/chat.tsx | aperto-vuoto(-dark), scrittura, conversazione(-fine,-dark), caricamento, errore; video apri-chiudi | pannello slide-in-from-left + fade 100ms; "Sto controllando…" animate-pulse |
+| chat | dialog in (app)/layout | src/ui/chat-dialog.tsx + src/ui/chat-panel.tsx | aperto-vuoto(-dark), scrittura, conversazione(-fine,-dark), caricamento, errore; video apri-chiudi | pannello slide-in-from-left + fade 100ms; "Sto controllando…" animate-pulse |
 
 ## Animazioni (dashboard e comuni)
-- DashboardSection: fade + slide-in-from-bottom-4 (16px), 700ms, `cubic-bezier(0.4,0,0.2,1)` (default tw-animate, da confermare nel CSS compilato).
+- DashboardSection: fade + slide-in-from-bottom-4 (16px), 700ms, `ease` (default di tw-animate `animate-in`; confermato dal computed `0.7s enter`). Lo stesso `ease` vale per tutti gli `animate-in/out` (hero, highlights, dialog, menu, chat).
 - KpiCards hero: fade + slide-in-from-bottom-2 (8px), 500ms. Highlights: fade + slide-in-from-bottom-3, 500ms, delay `i*70ms`, fill both.
 - dash-grow (`.dash-bar`): scaleY 0→1 origin bottom, 700ms `cubic-bezier(0.2,0.8,0.2,1)`. dash-draw (`.dash-gauge`): dashoffset 260→0, 1000ms stesso easing.
 - AnimatedNumber: 0→valore 900ms, `1-(1-p)^3`.

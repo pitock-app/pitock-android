@@ -15,8 +15,14 @@ Token generati, mai scritti a mano:
 | `src/ui/motion.ts` | curve (`BEZIER`, `EASING` per worklet, `CSS_EASING` per le animazioni CSS di Reanimated 4), `DURATION`, `STAGGER`, `animateIn/animateOut`, `PULSE`, `SPIN`, `TRANSITION`, `POPUP_*`, `OVERLAY_*`, `usePresence` |
 | `src/ui/components.tsx` | Txt, Label, Screen, useContentInsets, Card, Button, Input, Field, Tabs, Choice, DateField, Spinner, Skeleton, Loading, ErrorText, ErrorState, ErrorCard, Line, PageHeader, Badge, EmptyState, `ring()` |
 | `src/ui/dialog.tsx` | Dialog (variant `alert` / `dialog`), DialogFooter, DialogActions |
-| `src/ui/toast.tsx` | `toast()`, `toast.success/error/info/warning/dismiss`, ToastHost (sonner) |
+| `src/ui/toast.tsx` | `toast()`, `toast.success/error/info/warning/dismiss`, ToastHost (sonner, pila fino a 3) montato nel layout radice |
 | `src/ui/nav.tsx` | Logo, AppHeader (header mobile di AppShell), BottomNav (tabBar) |
+| `src/ui/blur.tsx` | `BlurTarget`, `rootBlurTarget`, `sceneBlurTarget(routeKey)`, `Backdrop` (expo-blur), `blurRadiusPx` |
+| `src/ui/menu.tsx` | `Menu` (base-ui Menu: Positioner + Popup) |
+| `src/ui/chat-dialog.tsx` | `ChatDialog`, `openChat`, `closeChat` (DialogContent di ChatLauncher) |
+| `src/ui/chat-panel.tsx` | contenuto della chat (ex tab `chat`), da rifare a cura dello screen-implementer |
+| `src/ui/gradient-text.tsx` | `GradientText` (masked-view + `backgroundImage`) |
+| `src/ui/color.ts` | `mixOklab(a, b, p)` = `color-mix(in oklab, a p, b)`, verificata sui valori oklab di Chrome |
 | `src/ui/icons.tsx` + `lucide.ts` | `<Icon name>` con i nodi lucide esatti |
 
 ## Token (valore web → valore RN)
@@ -86,9 +92,10 @@ Token generati, mai scritti a mano:
 |---|---|---|
 | Ombre multiple, ring, inset (`shadow-*`, `ring-*`, `.dash-hero` inset) | `boxShadow` nativo di RN 0.88 con le stesse stringhe | supporta liste, spread e `inset`; mai `elevation` |
 | `ring-1` delle card/popup | `boxShadow 0 0 0 1px` invece di `border` | il ring sta fuori dal box: misure identiche alla web |
-| `backdrop-blur` di header, bottom nav, overlay dialog, card `bg-card/80 backdrop-blur-xl` | **expo-blur** (TODO, vedi sotto); oggi ripiego `bg-background/95`, cioè il valore che la web usa senza backdrop-filter | RN non ha backdrop-filter |
+| `backdrop-blur` di header (8px), bottom nav (8px), overlay di dialog/chat (4px) | expo-blur `BlurView` (`dimezisBlurViewSdk31Plus`) sotto il fondo semitrasparente; bersagli: `rootBlurTarget` (navigazione intera, layout radice) per i Modal, `sceneBlurTarget(route.key)` (`screenLayout` delle tab) per header e nav, che non possono stare dentro il proprio bersaglio. Velo della tinta annullato con `intensity` 0.01 e raggio via `blurReductionFactor`; raggio CSS → px fisici con `blurRadiusPx` (sigma Skia) | RN non ha backdrop-filter |
+| `bg-card/80 backdrop-blur-xl` dentro la pagina | solo `bg-card/80`: il BlurView non può stare nel bersaglio della propria scena; sotto c'è il fondo pagina uniforme, quindi il blur non si vede | |
 | Gradienti lineari e radiali (`.dash-hero`, `.dash-pill`, `.land-*`) | `backgroundImage` nativo di RN 0.88 (`linear-gradient`/`radial-gradient` CSS); `rem` → px, `color-mix(… X%, transparent)` → `alpha(c, X)` | nessuna dipendenza; `expo-linear-gradient` non serve |
-| Testo in gradiente (`.dash-hero-total`, `background-clip: text`) | **@shopify/react-native-skia** (testo con shader) o `@react-native-masked-view/masked-view` + `backgroundImage` | RN non ha background-clip text |
+| Testo in gradiente (`.dash-hero-total`, `background-clip: text`) | `GradientText`: `@react-native-masked-view/masked-view` con il testo come maschera di una View `backgroundImage`; `color-mix` tra colori opachi con `mixOklab` | RN non ha background-clip text |
 | Animazioni CSS (tw-animate `animate-in/out`, pulse, spin, dash-grow, dash-draw) | animazioni CSS di Reanimated 4 (`animationName` keyframes, `animationDuration/Delay/FillMode/TimingFunction`) | mappatura 1:1 con gli stessi keyframes e `cubicBezier` |
 | Transizioni (`transition-all/colors` 150ms) | transizioni CSS di Reanimated 4 (`TRANSITION.all/colors`) | idem |
 | Uscita dei popup (`data-closed:animate-out`) | `usePresence(open, 100)` tiene montato il Modal finché finisce `POPUP_OUT` | RN smonta subito |
@@ -107,6 +114,9 @@ Token generati, mai scritti a mano:
 | `ui/card` (+ header/title/description/action/content/footer, size sm) | `Card` (`title`, `description`/`hint`, `action`, `footer`, `size`) | |
 | `ui/badge` | `Badge` (`variant` + `brand`, `icon`, `spin`) | API storica `kind` (default outline) |
 | `ui/tabs` (variant default) | `Tabs` | variant `line` non usata dall'app |
+| Dialog di ChatLauncher | `ChatDialog` (+ `openChat` dalla nav) | a tutto viewport, slide-in-from-left + fade 100ms, X ghost 44 |
+| base-ui `Menu` (UserMenu) | `Menu` (`trigger`, `label`, `items`, `side`, `align`) | sideOffset 6, min-w-52, p-1, rounded-lg, ring + shadow-md, fade + zoom 95% 100ms con origine sull'ancora |
+| `.dash-hero-total`, `.land-gradient-text` | `GradientText` | |
 | `ui/dialog`, `ui/alert-dialog` | `Dialog` (`variant="dialog"` con X / `"alert"`), `DialogFooter`, `DialogActions` | alert: header centrato, footer colonna invertita (azione sopra, Annulla sotto), entrambi h-11 |
 | `ui/skeleton` | `Skeleton` | bg-muted, rounded-md, animate-pulse (nessuno shimmer: `--shimmer-angle` arriva da shadcn/tailwind.css ma non è usato) |
 | `ui/progress` | — | da fare nella schermata che lo usa (track h-1 bg-muted rounded-full, indicatore bg-primary) |
@@ -117,9 +127,10 @@ Token generati, mai scritti a mano:
 | `layout/Logo` | `Logo` | PNG in `assets/` |
 | `AppShell` header mobile | `AppHeader` (header delle Tabs) | |
 | `AppShell` `<main>` | `Screen` / `useContentInsets()` | pt-6, px max(16, safe-area), pb 96 + safe-area |
-| `layout/BottomNav` + ChatLauncher bottom | `BottomNav` (tabBar) | assoluta sopra il contenuto; sulla chat nel flusso |
-| `UserMenu compact`, `ThemeToggle` | `Account` in `(tabs)/_layout.tsx` | il menu a tendina (Menu.Popup) è da fare con shell__usermenu |
-| `Toaster` sonner | `toast` / `ToastHost` | |
+| `layout/BottomNav` + ChatLauncher bottom | `BottomNav` (tabBar) | assoluta sopra il contenuto; attiva anche sulle sottorotte (`receipt/[id]`, `receipt/edit` → Scontrini; `receipt/manual` → Aggiungi); "Chiedi" apre `ChatDialog` |
+| `AppShell` header sticky | `AppHeader` con `headerTransparent` | il contenuto scorre sotto; `Screen`/`useContentInsets` aggiungono insets.top + 56 dentro la shell (`ShellContext`) |
+| `UserMenu compact`, `ThemeToggle` | `UserMenu`, `ThemeToggle` in `(tabs)/_layout.tsx` | menu con Provider AI / Consumo token / Account |
+| `Toaster` sonner | `toast` / `ToastHost` | pila compressa di sonner (fino a 3, -5% di scala e +14dp ciascuno) |
 
 ## Animazioni
 
@@ -153,18 +164,19 @@ Nessuna spring nella web (niente framer-motion): tutto è CSS con durata ed easi
 | Recharts (grafici non disattivati) | default libreria | ~1500ms | | ease | da fare nei grafici |
 | `prefers-reduced-motion` | dash-bar, dash-gauge, hover: nessuna animazione | | | | da rispettare con `useReducedMotion()` di Reanimated |
 
-## Transizioni di navigazione
+## Transizioni di navigazione e struttura
 
 - Web: cambio route senza animazione (App Router, nessuna View Transition).
-- Tab: `animation: "none"` in `(tabs)/_layout.tsx`, header e tabBar personalizzati (nessun header nativo).
-- Stack radice: va impostato `animation: "none"` in `src/app/_layout.tsx`, **file protetto**: modifica chiesta all'orchestratore (vedi punti aperti).
+- Stack radice (`src/app/_layout.tsx`): `headerShown: false`, `animation: "none"`; contiene solo `(tabs)`, login, register, auth/callback.
+- Shell (`src/app/(tabs)/_layout.tsx`): Tabs con `animation: "none"`, `backBehavior: "history"`, header e tabBar personalizzati. Dettaglio, modifica e inserimento manuale dello scontrino stanno nella shell (`(tabs)/receipt/*`, nascosti dalla barra) come `/receipts/[id]` nella web: header e nav visibili, voce attiva Scontrini (Aggiungi per il manuale). URL invariati (`pitock://receipt/<id>`). Le scene `receipt/*` si rimontano quando cambiano i parametri.
+- Chat: non è più una rotta; `ChatDialog` è montato nella shell e si apre da "Chiedi".
+- Toaster unico nel layout radice. Limite: un RN `Modal` aperto (dialog, chat, menu) sta sopra i toast, mentre nella web il toaster è sopra tutto.
 
 ## Punti aperti
 
-1. `src/app/_layout.tsx` (protetto) — modifiche proposte: in `<Stack screenOptions>` aggiungere `animation: "none"` (oggi push di `receipt/*` con animazione di sistema); montare un solo `<ToastHost />` dentro `GestureHandlerRootView` (oggi c'è un host nelle tab e uno in `receipt/[id]`); quando c'è expo-blur, avvolgere `<Navigation />` nel target del blur per il backdrop dei dialog.
-2. Struttura: nella web il dettaglio scontrino `/receipts/[id]` sta dentro AppShell (header e bottom nav visibili, voce "Scontrini" attiva); nell'app è uno screen dello stack radice senza header né nav.
-3. Chat: nella web è un Dialog a tutto schermo (slide-in-from-left + fade 100ms) sopra header e nav; nell'app è una tab con la nav visibile.
-4. Font scaling: confermare sul dispositivo il comportamento di Chrome con la dimensione testo di sistema.
-5. Barra di navigazione Android: colore delle icone (chiare/scure) al cambio tema manuale non verificato; se non segue lo schema serve `expo-navigation-bar` o la config `androidNavigationBar`.
-6. Overscroll: `overScrollMode="never"` in `Screen`; Chrome Android ha pull-to-refresh nativo in cima alla pagina, l'app usa `RefreshControl` (aspetto diverso dallo spinner di Chrome).
-7. Toast: un solo toast alla volta (sonner ne impila 3, scala -5% e +14px ciascuno).
+1. Font scaling disattivato (decisione confermata).
+2. Barra di navigazione Android: colore delle icone al cambio tema manuale da verificare (visual-verifier); se non segue lo schema serve `expo-navigation-bar` o `androidNavigationBar` in app.json.
+3. Overscroll: `overScrollMode="never"` in `Screen`; il pull-to-refresh di Chrome ha uno spinner diverso da `RefreshControl`.
+4. Raggio del blur: formula sigma Skia; se Dimezis lavora su bitmap ridotta va calibrato sul dispositivo (`blurRadiusPx`).
+5. Toast sopra i Modal (vedi sopra).
+6. Contenuto della chat (`chat-panel.tsx`) da rifare sulla web: ha ancora intestazione e stili della vecchia tab.

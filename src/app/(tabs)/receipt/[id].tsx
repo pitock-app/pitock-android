@@ -7,7 +7,7 @@ import {
   Badge, Button, Card, ErrorCard, ErrorText, Field, Line, Loading, Screen, Txt,
 } from "@/ui/components";
 import { Dialog, DialogActions } from "@/ui/dialog";
-import { toast, ToastHost } from "@/ui/toast";
+import { toast } from "@/ui/toast";
 import { SelectField } from "@/ui/dash";
 import { Icon } from "@/ui/icons";
 import { ReceiptFormView } from "@/ui/receipt-form";
@@ -107,9 +107,9 @@ export default function ReceiptDetail() {
     },
   });
 
-  if (detail.isPending) return <Screen top><Loading /></Screen>;
+  if (detail.isPending) return <Screen><Loading /></Screen>;
   if (!detail.data) {
-    return <Screen top><ErrorCard error={detail.error} retry={detail.refetch} /></Screen>;
+    return <Screen><ErrorCard error={detail.error} retry={detail.refetch} /></Screen>;
   }
   const { receipt, extraction: e, items, fileUrl, usage } = detail.data;
   const currency = e?.currency ?? "EUR";
@@ -133,7 +133,7 @@ export default function ReceiptDetail() {
 
   return (
     <>
-    <Screen top onRefresh={() => detail.refetch()}>
+    <Screen onRefresh={() => detail.refetch()}>
       <Pressable
         accessibilityRole="button" onPress={() => router.back()}
         style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 }}
@@ -305,7 +305,6 @@ export default function ReceiptDetail() {
         </Card>
       )}
     </Screen>
-    <ToastHost />
     </>
   );
 }

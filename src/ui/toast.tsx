@@ -6,32 +6,35 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Line, Path } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
 import { Txt } from "./components";
-import { DURATION, EASING } from "./motion";
+import { CSS_EASING, DURATION, EASING } from "./motion";
 import { useTheme } from "./theme";
 import { tokens } from "./tokens";
 
 type Kind = "normal" | "success" | "error" | "info" | "warning";
-type Item = { id: number; kind: Kind; message: string };
+type Item = { id: number; kind: Kind; message: string; removed: boolean; swiped: boolean };
 
 const S = tokens.sonner;
-let current: Item | null = null;
+let toasts: Item[] = []; // il più recente per primo, come sonner
 let nextId = 1;
-let timer: ReturnType<typeof setTimeout> | undefined;
-const listeners = new Set<(item: Item | null) => void>();
-const emit = () => listeners.forEach((l) => l(current));
+const listeners = new Set<(list: Item[]) => void>();
+const emit = () => listeners.forEach((l) => l(toasts));
 
-// shortcut: un toast alla volta (il nuovo sostituisce il vecchio); sonner ne impila fino a 3
-// scalati e sollevati di 14px. Da fare se una schermata ne mostra più di uno insieme.
 function show(kind: Kind, message: string) {
-  current = { id: nextId++, kind, message };
+  const id = nextId++;
+  toasts = [{ id, kind, message, removed: false, swiped: false }, ...toasts];
   emit();
-  clearTimeout(timer);
-  timer = setTimeout(dismiss, S.toastLifetime);
+  setTimeout(() => remove(id), S.toastLifetime);
+  return id;
 }
-function dismiss() {
-  clearTimeout(timer);
-  current = null;
+/** Uscita: transizione di 400ms, ma sonner smonta dopo 200ms. */
+function remove(id: number, swiped = false) {
+  if (!toasts.some((x) => x.id === id && !x.removed)) return;
+  toasts = toasts.map((x) => (x.id === id ? { ...x, removed: true, swiped } : x));
   emit();
+  setTimeout(() => {
+    toasts = toasts.filter((x) => x.id !== id);
+    emit();
+  }, swiped ? 0 : S.timeBeforeUnmount);
 }
 
 /** Toast di sonner come nella web (`richColors`, `closeButton`, `top-center`). */
@@ -40,7 +43,7 @@ export const toast = Object.assign((message: string) => show("normal", message),
   error: (message: string) => show("error", message),
   info: (message: string) => show("info", message),
   warning: (message: string) => show("warning", message),
-  dismiss,
+  dismiss: (id?: number) => (id ? remove(id) : toasts.forEach((x) => remove(x.id))),
 });
 
 // Icone di sonner (piene, 20x20 in un box 16x16 con margini -3/-1/+4 come il CSS di sonner).
@@ -51,131 +54,160 @@ const ICON: Partial<Record<Kind, { box: string; d: string }>> = {
   error: { box: "0 0 20 20", d: "M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-8-5a.75.75 0 01.75.75v4.5a.75.75 0 01-1.5 0v-4.5A.75.75 0 0110 5zm0 10a1 1 0 100-2 1 1 0 000 2z" },
 };
 
-function ToastView({ item, removed, onGone }: { item: Item; removed: boolean; onGone: () => void }) {
+/**
+ * Un toast nella pila compressa di sonner (mobile non la espande). `index` = toast più recenti
+ * davanti a lui. Davanti: translateY 0, scala 1, altezza propria. Dietro: translateY 14*index,
+ * scala 1 - 0.05*index, altezza del primo, contenuto a opacità 0; dal quarto in poi invisibile.
+ * Transizioni transform/opacity/height 400ms ease; ingresso da translateY(-100%), uscita del
+ * primo verso -100%, degli altri verso +40% (transform 500ms, opacity 200ms).
+ */
+function ToastView({ item, index, frontHeight, onHeight }: {
+  item: Item; index: number; frontHeight: number; onHeight: (id: number, h: number) => void;
+}) {
   const t = useTheme();
   const c = S[t.scheme];
   const colors = item.kind === "normal"
     ? { bg: c.normalBg, border: c.normalBorder, fg: c.normalText }
     : { bg: c[`${item.kind}Bg`], border: c[`${item.kind}Border`], fg: c[`${item.kind}Text`] };
   const [h, setH] = useState(0);
-  const y = useSharedValue(-1000);
-  const opacity = useSharedValue(0);
-  const ease = { duration: DURATION.toast, easing: EASING.css };
-
-  // Ingresso: da translateY(-100%) e opacità 0, transizione 400ms ease.
+  const [mounted, setMounted] = useState(false);
   useEffect(() => {
     if (!h) return;
-    y.value = -h;
-    y.value = withTiming(0, ease);
-    opacity.value = withTiming(1, ease);
-  }, [h]); // eslint-disable-line react-hooks/exhaustive-deps
+    const frame = requestAnimationFrame(() => setMounted(true)); // primo frame da -100%, poi transizione
+    return () => cancelAnimationFrame(frame);
+  }, [h]);
 
-  // Uscita (scadenza o X): verso translateY(-100%) e opacità 0 in 400ms, ma sonner smonta
-  // dopo 200ms, a metà transizione.
-  useEffect(() => {
-    if (!removed) return;
-    y.value = withTiming(-h, ease);
-    opacity.value = withTiming(0, ease);
-    const timeout = setTimeout(onGone, S.timeBeforeUnmount);
-    return () => clearTimeout(timeout);
-  }, [removed]); // eslint-disable-line react-hooks/exhaustive-deps
+  const front = index === 0;
+  const y = !mounted ? -h : item.removed ? (front ? -h : h * 0.4) : S.stackGap * index;
+  const scale = item.removed || front ? 1 : 1 - 0.05 * index;
+  const opacity = !mounted || item.removed || index >= S.visibleToastsAmount ? 0 : 1;
+  const height = !h ? undefined : front ? h : frontHeight;
+  const backRemoved = item.removed && !front;
 
-  // Swipe verso l'alto (posizione top): oltre 45px o velocità > 0.11 px/ms esce con
-  // swipe-out-up 200ms ease-out; altrimenti torna a posto con la transizione di 400ms.
+  // Swipe verso l'alto: oltre 45px o 0.11 px/ms esce con swipe-out-up 200ms ease-out.
+  const swipeY = useSharedValue(0);
+  const swipeOpacity = useSharedValue(1);
   const pan = Gesture.Pan()
+    .enabled(front && !item.removed)
     .activeOffsetY([-4, 4])
     .onUpdate((e) => {
-      y.value = Math.min(0, e.translationY);
+      swipeY.value = Math.min(0, e.translationY);
     })
     .onEnd((e) => {
       const amount = Math.min(0, e.translationY);
       if (Math.abs(amount) >= S.swipeThreshold || Math.abs(e.velocityY) / 1000 > 0.11) {
         const out = { duration: 200, easing: EASING.cssOut };
-        y.value = withTiming(amount - h, out);
-        opacity.value = withTiming(0, out, () => scheduleOnRN(onGone));
+        swipeY.value = withTiming(amount - h, out);
+        swipeOpacity.value = withTiming(0, out, () => scheduleOnRN(remove, item.id, true));
       } else {
-        y.value = withTiming(0, ease);
+        swipeY.value = withTiming(0, { duration: DURATION.toast, easing: EASING.css });
       }
     });
+  const swipe = useAnimatedStyle(() => ({ opacity: swipeOpacity.value, transform: [{ translateY: swipeY.value }] }));
 
-  const style = useAnimatedStyle(() => ({ opacity: opacity.value, transform: [{ translateY: y.value }] }));
   const icon = ICON[item.kind];
   return (
-    <GestureDetector gesture={pan}>
-      <Animated.View
-        accessibilityLiveRegion="polite"
-        onLayout={(e) => setH(e.nativeEvent.layout.height)}
-        style={[
-          {
-            flexDirection: "row", alignItems: "center", gap: S.gap, padding: S.padding, borderRadius: S.radius,
-            borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bg, boxShadow: S.shadow,
-          },
-          style,
-        ]}
-      >
-        {icon ? (
-          <View style={{ width: 16, height: 16, marginLeft: -3, marginRight: 4, justifyContent: "center" }}>
-            <Svg width={20} height={20} viewBox={icon.box} fill={colors.fg} style={{ marginLeft: -1 }}>
-              <Path fillRule="evenodd" clipRule="evenodd" d={icon.d} />
-            </Svg>
-          </View>
-        ) : null}
-        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <Txt size={S.fontSize} weight="medium" style={{ color: colors.fg, lineHeight: S.fontSize * 1.5 }}>
-            {item.message}
-          </Txt>
-        </View>
-        <Pressable
-          accessibilityRole="button" accessibilityLabel="Chiudi" hitSlop={12} onPress={dismiss}
-          style={{
-            position: "absolute", left: -7, top: -7, width: 20, height: 20, borderRadius: 10, borderWidth: 1,
-            borderColor: colors.border, backgroundColor: colors.bg, alignItems: "center", justifyContent: "center",
-          }}
+    <Animated.View
+      pointerEvents={front && !item.removed ? "box-none" : "none"}
+      style={{
+        position: "absolute", top: 0, left: 0, right: 0, zIndex: S.visibleToastsAmount - index, height, opacity,
+        transform: [{ translateY: y }, { scale }],
+        transitionProperty: ["transform", "opacity", "height"],
+        transitionDuration: backRemoved ? [500, 200, DURATION.toast] : DURATION.toast,
+        transitionTimingFunction: CSS_EASING.css,
+      }}
+    >
+      <GestureDetector gesture={pan}>
+        <Animated.View
+          accessibilityLiveRegion="polite"
+          style={[
+            {
+              flexDirection: "row", alignItems: "center", gap: S.gap, padding: S.padding, borderRadius: S.radius,
+              borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bg, boxShadow: S.shadow,
+              height: height ?? undefined,
+            },
+            swipe,
+          ]}
         >
-          <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke={colors.fg} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
-            <Line x1="18" y1="6" x2="6" y2="18" />
-            <Line x1="6" y1="6" x2="18" y2="18" />
-          </Svg>
-        </Pressable>
-      </Animated.View>
-    </GestureDetector>
+          {/* Altezza propria = contenuto + padding 16*2 + bordo 1*2. */}
+          <Animated.View
+            onLayout={(e) => {
+              if (h) return;
+              const own = e.nativeEvent.layout.height + S.padding * 2 + 2;
+              setH(own);
+              onHeight(item.id, own);
+            }}
+            style={{
+              flex: 1, flexDirection: "row", alignItems: "center", gap: S.gap, opacity: front ? 1 : 0,
+              transitionProperty: "opacity", transitionDuration: DURATION.toast, transitionTimingFunction: CSS_EASING.css,
+            }}
+          >
+            {icon ? (
+              <View style={{ width: 16, height: 16, marginLeft: -3, marginRight: 4, justifyContent: "center" }}>
+                <Svg width={20} height={20} viewBox={icon.box} fill={colors.fg} style={{ marginLeft: -1 }}>
+                  <Path fillRule="evenodd" clipRule="evenodd" d={icon.d} />
+                </Svg>
+              </View>
+            ) : null}
+            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+              <Txt size={S.fontSize} weight="medium" style={{ color: colors.fg, lineHeight: S.fontSize * 1.5 }}>
+                {item.message}
+              </Txt>
+            </View>
+          </Animated.View>
+          <Pressable
+            accessibilityRole="button" accessibilityLabel="Chiudi" hitSlop={12} onPress={() => remove(item.id)}
+            style={{
+              position: "absolute", left: -7, top: -7, width: 20, height: 20, borderRadius: 10, borderWidth: 1,
+              borderColor: colors.border, backgroundColor: colors.bg, alignItems: "center", justifyContent: "center",
+              opacity: front ? 1 : 0,
+            }}
+          >
+            <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke={colors.fg} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
+              <Line x1="18" y1="6" x2="6" y2="18" />
+              <Line x1="6" y1="6" x2="18" y2="18" />
+            </Svg>
+          </Pressable>
+        </Animated.View>
+      </GestureDetector>
+    </Animated.View>
   );
 }
 
 /**
- * Contenitore dei toast: in alto al centro, 16dp dai bordi e dalla barra di stato (offset mobile
- * di sonner). Va montato una volta per schermata (o nel layout delle tab).
+ * Toaster: in alto al centro, 16dp dai bordi e sotto la barra di stato (offset mobile di sonner).
+ * Montato una volta nel layout radice.
  */
 export function ToastHost() {
   const insets = useSafeAreaInsets();
-  const [item, setItem] = useState(current);
-  const [shown, setShown] = useState<Item | null>(current);
+  const [list, setList] = useState(toasts);
+  const [heights, setHeights] = useState<Record<number, number>>({});
   useEffect(() => {
-    listeners.add(setItem);
-    return () => void listeners.delete(setItem);
+    listeners.add(setList);
+    return () => void listeners.delete(setList);
   }, []);
-  useEffect(() => {
-    if (item) setShown(item);
-  }, [item]);
-  const removed = !item || item.id !== shown?.id;
-  if (!shown) return null;
+  if (!list.length) return null;
+  const live = list.filter((x) => !x.removed);
+  const frontHeight = heights[live[0]?.id ?? list[0]!.id] ?? 0;
   return (
     <View
       pointerEvents="box-none"
       style={{
         position: "absolute", top: insets.top + S.mobileViewportOffset, left: S.mobileViewportOffset,
-        right: S.mobileViewportOffset, zIndex: tokens.zIndex.toast,
+        right: S.mobileViewportOffset, height: frontHeight + S.stackGap * (S.visibleToastsAmount - 1),
+        zIndex: tokens.zIndex.toast,
       }}
     >
-      <ToastView
-        key={shown.id}
-        item={shown}
-        removed={removed}
-        onGone={() => {
-          if (current?.id === shown.id) dismiss();
-          setShown(null);
-        }}
-      />
+      {list.map((item) => {
+        // Chi esce resta nella sua posizione; gli altri contano solo i toast vivi davanti.
+        const index = item.removed ? Math.max(0, list.indexOf(item) - list.slice(0, list.indexOf(item)).filter((x) => x.removed).length) : live.indexOf(item);
+        return (
+          <ToastView
+            key={item.id} item={item} index={index} frontHeight={frontHeight}
+            onHeight={(id, h) => setHeights((prev) => ({ ...prev, [id]: h }))}
+          />
+        );
+      })}
     </View>
   );
 }

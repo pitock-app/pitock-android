@@ -1,9 +1,11 @@
 import { Image } from "expo-image";
 import type { Tabs } from "expo-router";
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
-import { Keyboard, Pressable, View } from "react-native";
+import { Keyboard, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Txt } from "./components";
+import { Backdrop, sceneBlurTarget } from "./blur";
+import { openChat } from "./chat-dialog";
+import { HEADER_HEIGHT, Txt } from "./components";
 import { Icon, type IconName } from "./icons";
 import { useTheme } from "./theme";
 import { alpha, tokens } from "./tokens";
@@ -24,51 +26,51 @@ export function Logo({ size = 32, withName = true }: { size?: number; withName?:
 }
 
 /**
- * Header mobile di AppShell: h-14, bg-background/95, border-b, px max(1rem, safe-area),
- * logo 28 a sinistra, account e tema a destra (gap-1). Sopra, l'area della barra di stato
- * col theme-color (come la TWA).
- * TODO(dep:expo-blur): `backdrop-blur` 8px; serve solo se il contenuto scorre sotto l'header
- * (header trasparente), oggi il contenuto parte sotto e il fondo al 95% è indistinguibile.
+ * Header mobile di AppShell: sticky, h-14, bg-background/95 + backdrop-blur 8px, border-b,
+ * px max(1rem, safe-area), logo 28 a sinistra, `right` (account e tema, gap-1) a destra.
+ * Sta sopra la scena (header trasparente): il contenuto ci scorre sotto, sfocato, come la pagina
+ * sotto l'header sticky. L'area della barra di stato è piena col theme-color, come nella TWA.
  */
-export function AppHeader({ right }: { right?: ReactNode }) {
+export function AppHeader({ routeKey, right }: { routeKey: string; right?: ReactNode }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   return (
-    <View style={{ paddingTop: insets.top, backgroundColor: t.background, zIndex: tokens.zIndex.header }}>
+    <View style={{ zIndex: tokens.zIndex.header }}>
+      <View style={{ height: insets.top, backgroundColor: t.background }} />
       <View
         style={{
-          height: 56, flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+          height: HEADER_HEIGHT, flexDirection: "row", alignItems: "center", justifyContent: "space-between",
           paddingLeft: Math.max(16, insets.left), paddingRight: Math.max(16, insets.right),
-          backgroundColor: alpha(t.background, 0.95), borderBottomWidth: 1, borderBottomColor: t.border,
+          borderBottomWidth: 1, borderBottomColor: t.border, overflow: "hidden",
         }}
       >
+        <Backdrop target={sceneBlurTarget(routeKey)} blur={tokens.blur.DEFAULT} />
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: alpha(t.background, 0.95) }]} />
         <Logo size={28} />
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0 }}>{right}</View>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0, flexShrink: 1 }}>{right}</View>
       </View>
     </View>
   );
 }
 
-type NavItem = { route: string; icon: IconName; primary?: boolean; /** Pulsante, non rotta, nella web: mai "attivo". */ button?: boolean };
-/** navItems della web con l'assistente dopo Dashboard. */
+type NavItem = { key: string; title: string; icon: IconName; primary?: boolean; /** Rotte che la rendono attiva (isNavItemActive). */ routes: string[] };
+/** navItems della web, con "Chiedi" (ChatLauncher) dopo Dashboard. */
 const ITEMS: NavItem[] = [
-  { route: "index", icon: "layout-dashboard" },
-  { route: "chat", icon: "message-circle", button: true },
-  { route: "add", icon: "plus", primary: true },
-  { route: "receipts", icon: "receipt" },
-  { route: "accounts", icon: "landmark" },
+  { key: "index", title: "Dashboard", icon: "layout-dashboard", routes: ["index"] },
+  { key: "chat", title: "Chiedi", icon: "message-circle", routes: [] },
+  { key: "add", title: "Aggiungi", icon: "plus", primary: true, routes: ["add", "receipt/manual"] },
+  { key: "receipts", title: "Scontrini", icon: "receipt", routes: ["receipts", "receipt/[id]", "receipt/edit"] },
+  { key: "accounts", title: "Riconciliazione", icon: "landmark", routes: ["accounts"] },
 ];
 
 /**
  * BottomNav della web come tabBar: fissa in basso sopra il contenuto, h-16 + safe-area,
- * bg-background/80 con backdrop-blur, border-t, 5 colonne uguali. Voce: icona 20 (tratto 2.5
- * se attiva), text-xs medium (semibold e text-foreground se attiva), sottolineatura brand 2px.
- * "Aggiungi": cerchio brand 48 che sporge di 24, shadow-lg, ring-4 brand/40 se attivo.
- * Sulla chat resta nel flusso (la web apre un pannello a tutto schermo che la copre).
- * TODO(dep:expo-blur): BlurView 8px sotto il fondo bg-background/80; finché manca si usa
- * bg-background/95, lo stesso ripiego della web senza backdrop-filter.
+ * bg-background/80 + backdrop-blur 8px, border-t, 5 colonne uguali (max-w-md). Voce: icona 20
+ * (tratto 2.5 se attiva), text-xs medium (semibold e text-foreground se attiva), sottolineatura
+ * brand 2px. "Aggiungi": cerchio brand 48 che sporge di 24, shadow-lg, ring-4 brand/40 se attivo.
+ * "Chiedi" apre ChatDialog (nella web è un DialogTrigger, mai attivo).
  */
-export function BottomNav({ state, descriptors, emitter, navigateToTab }: BottomTabBarProps) {
+export function BottomNav({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const [keyboard, setKeyboard] = useState(false);
@@ -78,33 +80,35 @@ export function BottomNav({ state, descriptors, emitter, navigateToTab }: Bottom
     const hide = Keyboard.addListener("keyboardDidHide", () => setKeyboard(false));
     return () => { show.remove(); hide.remove(); };
   }, []);
-  const current = state.routes[state.index]?.name;
-  if (keyboard) return null;
+  const focused = state.routes[state.index];
+  if (keyboard || !focused) return null;
   return (
     <View
       accessibilityRole="tablist"
       style={{
-        position: current === "chat" ? "relative" : "absolute", left: 0, right: 0, bottom: 0, zIndex: tokens.zIndex.bottomNav,
-        paddingBottom: insets.bottom, backgroundColor: alpha(t.background, 0.95), borderTopWidth: 1, borderTopColor: t.border,
+        position: "absolute", left: 0, right: 0, bottom: 0, zIndex: tokens.zIndex.bottomNav, overflow: "hidden",
+        paddingBottom: insets.bottom, borderTopWidth: 1, borderTopColor: t.border,
       }}
     >
+      <Backdrop key={focused.key} target={sceneBlurTarget(focused.key)} blur={tokens.blur.DEFAULT} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: alpha(t.background, 0.8) }]} />
       <View style={{ height: 64, flexDirection: "row", alignItems: "center", maxWidth: 448, width: "100%", alignSelf: "center" }}>
         {ITEMS.map((item) => {
-          const route = state.routes.find((r) => r.name === item.route);
-          if (!route) return null;
-          const active = !item.button && current === item.route;
-          const label = descriptors[route.key]?.options.title ?? item.route;
+          const active = item.routes.includes(focused.name);
           const color = active ? t.foreground : t.mutedForeground;
           const onPress = () => {
+            if (item.key === "chat") return openChat();
+            const route = state.routes.find((r) => r.name === item.key);
+            if (!route) return;
             const event = emitter.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
-            if (current !== item.route && !event.defaultPrevented) navigateToTab(route.key);
+            if (focused.key !== route.key && !event.defaultPrevented) navigateToTab(route.key);
           };
           return (
-            <View key={item.route} style={{ flex: 1, alignItems: "center" }}>
+            <View key={item.key} style={{ flex: 1, alignItems: "center" }}>
               <Pressable
-                accessibilityRole="tab"
+                accessibilityRole={item.key === "chat" ? "button" : "tab"}
                 accessibilityState={{ selected: active }}
-                accessibilityLabel={label}
+                accessibilityLabel={item.key === "chat" ? "Apri l'assistente" : item.title}
                 onPress={onPress}
                 style={{ width: "100%", minWidth: 0, alignItems: "center", gap: 2, borderRadius: tokens.radius.lg, paddingHorizontal: 4, paddingVertical: 4 }}
               >
@@ -125,7 +129,7 @@ export function BottomNav({ state, descriptors, emitter, navigateToTab }: Bottom
                   size="xs" weight={active ? "semibold" : "medium"} numberOfLines={1}
                   style={{ color, maxWidth: "100%", borderBottomWidth: 2, borderBottomColor: active && !item.primary ? t.brand : "transparent" }}
                 >
-                  {label}
+                  {item.title}
                 </Txt>
               </Pressable>
             </View>

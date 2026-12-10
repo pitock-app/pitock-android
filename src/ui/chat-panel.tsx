@@ -33,7 +33,8 @@ function Chart({ chart }: { chart: Schemas["ChatChart"] }) {
   );
 }
 
-export default function Chat() {
+/** Contenuto del pannello chat (ChatPanel della web), mostrato dentro ChatDialog. */
+export function ChatPanel() {
   const t = useTheme();
   const { messages, busy, error } = useChat();
   const [text, setText] = useState("");

@@ -12,7 +12,7 @@ export default function Manual() {
   const client = useQueryClient();
   const [initial] = useState(emptyForm);
   return (
-    <Screen top>
+    <Screen>
       <BackLink />
       <ReceiptFormView submitLabel="Salva scontrino"
         initial={initial}

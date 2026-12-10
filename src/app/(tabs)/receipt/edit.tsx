@@ -19,7 +19,7 @@ export default function Edit() {
   });
   const extraction = detail.data?.extraction;
   return (
-    <Screen top>
+    <Screen>
       <BackLink />
       {detail.isPending ? (
         <Loading />

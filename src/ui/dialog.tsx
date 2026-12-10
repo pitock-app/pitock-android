@@ -2,20 +2,21 @@ import type { ReactNode } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Backdrop, rootBlurTarget } from "./blur";
 import { Button, Txt, ring } from "./components";
 import { OVERLAY_IN, OVERLAY_OUT, POPUP_IN, POPUP_OUT, usePresence } from "./motion";
 import { useTheme } from "./theme";
 import { alpha, tokens } from "./tokens";
 
 /**
- * Overlay dei popup della web: `bg-black/10` + `backdrop-blur-xs` (4px), fade 100ms ease.
- * TODO(dep:expo-blur): sfocatura 4px del contenuto sotto. RN Modal è una finestra a parte:
- * il blur richiede `BlurTargetView` attorno alla navigazione nel layout radice (protetto).
- * Fallback attuale: solo il velo nero al 10%.
+ * Overlay dei popup della web: `bg-black/10` + `backdrop-blur-xs` (4px) sulla navigazione
+ * (`rootBlurTarget`, montato nel layout radice), fade 100ms ease.
  */
-function Overlay({ closing, onPress }: { closing: boolean; onPress?: () => void }) {
+export function Overlay({ closing, onPress }: { closing: boolean; onPress?: () => void }) {
   return (
-    <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: alpha("#000000", 0.1) }, closing ? OVERLAY_OUT : OVERLAY_IN]}>
+    <Animated.View style={[StyleSheet.absoluteFill, closing ? OVERLAY_OUT : OVERLAY_IN]}>
+      <Backdrop target={rootBlurTarget} blur={tokens.blur.xs} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: alpha("#000000", 0.1) }]} />
       <Pressable accessibilityLabel="Chiudi" style={StyleSheet.absoluteFill} onPress={onPress} />
     </Animated.View>
   );

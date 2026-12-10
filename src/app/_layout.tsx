@@ -2,8 +2,10 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { StatusBar } from "expo-status-bar";
+import { BlurTarget, rootBlurTarget } from "@/ui/blur";
 import { Card, Loading, Screen, Txt } from "@/ui/components";
 import { useTheme } from "@/ui/theme";
+import { ToastHost } from "@/ui/toast";
 import { isConfigured } from "@/lib/config";
 import { applyTheme, readTheme } from "@/lib/preferences";
 import { queryClient, SessionProvider, useSession } from "@/lib/session";
@@ -16,26 +18,17 @@ function Navigation() {
   if (!ready) return <Screen top><Loading /></Screen>;
   return (
     <Stack
-      screenOptions={{
-        headerStyle: { backgroundColor: t.bg },
-        headerShadowVisible: false,
-        headerTintColor: t.text,
-        contentStyle: { backgroundColor: t.bg },
-      }}
+      // La web cambia pagina senza animazioni e non ha header nativi.
+      screenOptions={{ headerShown: false, animation: "none", contentStyle: { backgroundColor: t.background } }}
     >
       <Stack.Protected guard={session !== null}>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false, title: "Indietro" }} />
-        <Stack.Screen name="receipt/[id]" options={{ headerShown: false }} />
-        <Stack.Screen name="receipt/edit" options={{ headerShown: false }} />
-        <Stack.Screen name="receipt/manual" options={{ headerShown: false }} />
-
-
+        <Stack.Screen name="(tabs)" />
       </Stack.Protected>
       <Stack.Protected guard={session === null}>
-        <Stack.Screen name="login" options={{ headerShown: false }} />
-        <Stack.Screen name="register" options={{ headerShown: false }} />
+        <Stack.Screen name="login" />
+        <Stack.Screen name="register" />
       </Stack.Protected>
-      <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
+      <Stack.Screen name="auth/callback" />
     </Stack>
   );
 }
@@ -47,7 +40,11 @@ export default function RootLayout() {
       {isConfigured ? (
         <QueryClientProvider client={queryClient}>
           <SessionProvider>
-            <Navigation />
+            {/* Bersaglio del blur dietro i popup (Modal): tutta la navigazione. */}
+            <BlurTarget target={rootBlurTarget}>
+              <Navigation />
+            </BlurTarget>
+            <ToastHost />
           </SessionProvider>
         </QueryClientProvider>
       ) : (
