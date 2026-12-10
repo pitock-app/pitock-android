@@ -1,10 +1,10 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FlatList, Pressable, RefreshControl, TextInput, View } from "react-native";
 import {
-  Badge, Button, DateField, EmptyState, ErrorCard, Loading, PageHeader, Row, Txt, useContentInsets,
+  Badge, Button, DateField, EmptyState, ErrorCard, Loading, PageHeader, Row, Txt, useContentInsets, useScrollToTopOnTabPress, type Scrollable,
 } from "@/ui/components";
 import { SelectField } from "@/ui/dash";
 import { resolvePeriod, type DateRange } from "@/lib/shared/period";
@@ -37,6 +37,8 @@ type Preset = (typeof PERIODS)[number]["value"];
 export default function Receipts() {
   const t = useTheme();
   const contentInsets = useContentInsets();
+  const listRef = useRef<Scrollable>(null);
+  useScrollToTopOnTabPress(listRef);
   const router = useRouter();
   const [search, setSearch] = useState("");
   const [q, setQ] = useState("");
@@ -90,6 +92,7 @@ export default function Receipts() {
 
   return (
     <FlatList
+      ref={(list) => { listRef.current = list; }}
       style={{ backgroundColor: t.bg }}
       contentContainerStyle={{ ...contentInsets, gap: 10 }}
       keyboardShouldPersistTaps="handled"

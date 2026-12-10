@@ -169,7 +169,7 @@ Nessuna spring nella web (niente framer-motion): tutto è CSS con durata ed easi
 - Web: cambio route senza animazione (App Router, nessuna View Transition).
 - Stack radice (`src/app/_layout.tsx`): `headerShown: false`, `animation: "none"`; contiene solo `(tabs)`, login, register, auth/callback.
 - Shell (`src/app/(tabs)/_layout.tsx`): Tabs con `animation: "none"`, `backBehavior: "history"`, header e tabBar personalizzati. Dettaglio, modifica e inserimento manuale dello scontrino stanno nella shell (`(tabs)/receipt/*`, nascosti dalla barra) come `/receipts/[id]` nella web: header e nav visibili, voce attiva Scontrini (Aggiungi per il manuale). URL invariati (`pitock://receipt/<id>`). Le scene `receipt/*` si rimontano quando cambiano i parametri.
-- Tocco su una voce della nav: la scena si rimonta e riparte dall'alto (nuova navigazione come nella web); "indietro" conserva lo stato. Il logo dell'header porta alla Dashboard senza feedback.
+- Tocco su una voce della nav non attiva: la scena si rimonta e riparte dall'alto (nuova navigazione come nella web); sulla voce attiva lo scroll torna in cima senza animazione (`useScrollToTopOnTabPress`, per ScrollView e FlatList). "Indietro" conserva lo stato. Il logo dell'header (`goHome`) fa lo stesso con la Dashboard, senza feedback al tocco.
 - Chat: non è più una rotta; `ChatDialog` è montato nella shell e si apre da "Chiedi".
 - Toaster unico nel layout radice. Limite: un RN `Modal` aperto (dialog, chat, menu) sta sopra i toast, mentre nella web il toaster è sopra tutto.
 

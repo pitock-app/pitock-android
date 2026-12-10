@@ -1,6 +1,7 @@
 import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { Image } from "expo-image";
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { useNavigation, useRoute } from "expo-router";
+import { createContext, useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from "react";
 import {
   KeyboardAvoidingView, Linking, Pressable, RefreshControl, ScrollView, Text, TextInput, View,
   type DimensionValue, type StyleProp, type TextInputProps, type TextProps, type TextStyle, type ViewStyle,
@@ -150,6 +151,40 @@ export function SiteFooter() {
   );
 }
 
+export type Scrollable = {
+  scrollTo?: (o: { y: number; animated: boolean }) => void;
+  scrollToOffset?: (o: { offset: number; animated: boolean }) => void;
+};
+const scrollBus = new Map<string, Set<() => void>>();
+/** Riporta in cima la scena della rotta `routeKey` (tocco sulla voce attiva o sul logo). */
+export function scrollToTop(routeKey: string) {
+  scrollBus.get(routeKey)?.forEach((top) => top());
+}
+
+/**
+ * Tocco sulla voce della nav già attiva (o sul logo in Dashboard): lo scroll torna in cima senza
+ * animazione, come la nuova navigazione della web. Vale per ScrollView e FlatList.
+ */
+export function useScrollToTopOnTabPress(ref: RefObject<Scrollable | null>) {
+  const navigation = useNavigation();
+  const route = useRoute();
+  useEffect(() => {
+    const top = () => {
+      ref.current?.scrollTo?.({ y: 0, animated: false });
+      ref.current?.scrollToOffset?.({ offset: 0, animated: false });
+    };
+    const set = scrollBus.get(route.key) ?? new Set();
+    scrollBus.set(route.key, set.add(top));
+    // Fuori dalle tab l'evento non arriva mai: il listener resta inerte.
+    const off = (navigation as unknown as { addListener: (e: "tabPress", cb: () => void) => () => void })
+      .addListener("tabPress", () => navigation.isFocused() && top());
+    return () => {
+      set.delete(top);
+      off();
+    };
+  }, [navigation, route.key, ref]);
+}
+
 /**
  * Pagina della web: `<main>` (alto almeno quanto il viewport, come `min-h-dvh`) e SiteFooter
  * sotto, nello stesso scroll. `top`: fuori dalla shell, lascia la barra di stato sopra lo scroll.
@@ -163,6 +198,8 @@ export function Screen({
   const shell = useContext(ShellContext);
   const padding = useContentInsets();
   const statusBar = !shell && top ? insets.top : 0;
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  useScrollToTopOnTabPress(scroll);
   const [refreshing, setRefreshing] = useState(false);
   const refresh = async () => {
     setRefreshing(true);
@@ -175,6 +212,7 @@ export function Screen({
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: t.background, paddingTop: statusBar }}>
       <ScrollView
+        ref={scroll}
         keyboardShouldPersistTaps="handled"
         overScrollMode="never"
         refreshControl={
@@ -185,7 +223,7 @@ export function Screen({
           ) : undefined
         }
       >
-        <View style={{ gap, ...padding, minHeight: frame.height - statusBar - insets.bottom }}>{children}</View>
+        <View style={{ gap, ...padding, minHeight: frame.height - statusBar }}>{children}</View>
         <SiteFooter />
       </ScrollView>
     </KeyboardAvoidingView>
@@ -468,6 +506,8 @@ export function Tabs<T extends string>({
 }) {
   const t = useTheme();
   const dark = t.scheme === "dark";
+  // Lista w-fit con voci flex-1: tutte larghe quanto la più larga (etichetta + px-1.5 + bordo).
+  const [widest, setWidest] = useState(0);
   return (
     <View
       accessibilityRole="tablist"
@@ -478,7 +518,7 @@ export function Tabs<T extends string>({
         return (
           <Pressable
             key={o} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onChange(o)}
-            style={{ flex: 1, height: 25 }}
+            style={{ flex: 1, height: 25, minWidth: widest }}
           >
             <Animated.View
               style={[
@@ -492,7 +532,13 @@ export function Tabs<T extends string>({
                 TRANSITION.all,
               ]}
             >
-              <Txt size="sm" weight="medium" tone={on ? "text" : "muted"} numberOfLines={1}>
+              <Txt
+                size="sm" weight="medium" tone={on ? "text" : "muted"} numberOfLines={1}
+                onLayout={(e) => {
+                  const w = e.nativeEvent.layout.width + 6 * 2 + 2;
+                  setWidest((prev) => Math.max(prev, w));
+                }}
+              >
                 {labels?.[o] ?? o}
               </Txt>
             </Animated.View>

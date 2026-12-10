@@ -45,7 +45,10 @@ export function Dialog({
   const alert = variant === "alert";
   return (
     <Modal transparent visible={mounted} animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
-      <Overlay closing={closing} onPress={alert ? undefined : onClose} />
+      {/* Il velo copre il viewport, non la barra di stato. */}
+      <View style={{ position: "absolute", top: insets.top, left: 0, right: 0, bottom: 0 }}>
+        <Overlay closing={closing} onPress={alert ? undefined : onClose} />
+      </View>
       {/* Centrato sotto la barra di stato. */}
       <View pointerEvents="box-none" style={{ flex: 1, justifyContent: "center", paddingHorizontal: 16, paddingTop: insets.top }}>
         <Animated.View

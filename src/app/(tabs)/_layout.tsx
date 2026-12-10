@@ -101,9 +101,10 @@ export default function TabsLayout() {
           </ShellContext.Provider>
         )}
         screenOptions={{
-          header: ({ route }) => (
+          header: ({ route, navigation }) => (
             <AppHeader
               routeKey={route.key}
+              navigation={navigation}
               right={<><UserMenu /><ThemeToggle /></>}
             />
           ),

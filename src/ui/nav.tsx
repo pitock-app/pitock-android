@@ -1,10 +1,10 @@
-import { useRouter, type Tabs } from "expo-router";
+import type { Tabs } from "expo-router";
 import { useEffect, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
 import { Keyboard, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Backdrop, sceneBlurTarget } from "./blur";
 import { openChat } from "./chat-dialog";
-import { HEADER_HEIGHT, Logo, Txt } from "./components";
+import { HEADER_HEIGHT, Logo, Txt, scrollToTop } from "./components";
 import { Icon, type IconName } from "./icons";
 import { useTheme } from "./theme";
 import { alpha, tokens } from "./tokens";
@@ -17,10 +17,9 @@ type BottomTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>["tab
  * Sta sopra la scena (header trasparente): il contenuto ci scorre sotto, sfocato, come la pagina
  * sotto l'header sticky. L'area della barra di stato è piena col theme-color, come nella TWA.
  */
-export function AppHeader({ routeKey, right }: { routeKey: string; right?: ReactNode }) {
+export function AppHeader({ routeKey, navigation, right }: { routeKey: string; navigation: TabNavigation; right?: ReactNode }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
-  const router = useRouter();
   return (
     <View style={{ zIndex: tokens.zIndex.header }}>
       <View style={{ height: insets.top, backgroundColor: t.background }} />
@@ -34,7 +33,7 @@ export function AppHeader({ routeKey, right }: { routeKey: string; right?: React
         <Backdrop target={sceneBlurTarget(routeKey)} blur={tokens.blur.DEFAULT} />
         <View style={[StyleSheet.absoluteFill, { backgroundColor: alpha(t.background, 0.95) }]} />
         {/* Link a /dashboard: nessun feedback al tocco, come il link della web. */}
-        <Pressable accessibilityRole="link" accessibilityLabel="Dashboard" onPress={() => router.navigate("/")}>
+        <Pressable accessibilityRole="link" accessibilityLabel="Dashboard" onPress={() => goHome(navigation)}>
           <Logo size={28} />
         </Pressable>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0, flexShrink: 1 }}>{right}</View>
@@ -53,6 +52,20 @@ function restart(routeKey: string) {
   genVersion++;
   genListeners.forEach((l) => l());
 }
+type TabNavigation = {
+  getState: () => { index: number; routes: { key: string; name: string }[] };
+  navigate: (name: string) => void;
+};
+/** Logo dell'header (link a /dashboard): Dashboard da capo, o in cima se è già aperta. */
+export function goHome(navigation: TabNavigation) {
+  const state = navigation.getState();
+  const home = state.routes.find((r) => r.name === "index");
+  if (!home) return;
+  if (state.routes[state.index]?.key === home.key) return scrollToTop(home.key);
+  restart(home.key);
+  navigation.navigate("index");
+}
+
 /** Key della scena: cambia a ogni tocco sulla sua voce della nav. */
 export function useSceneGeneration() {
   useSyncExternalStore((l) => { genListeners.add(l); return () => void genListeners.delete(l); }, () => genVersion);
@@ -108,8 +121,10 @@ export function BottomNav({ state, emitter, navigateToTab }: BottomTabBarProps) 
             if (!route) return;
             const event = emitter.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
             if (event.defaultPrevented) return;
+            // Voce attiva: lo scroll torna in cima (listener tabPress in Screen); altrimenti pagina nuova.
+            if (focused.key === route.key) return;
             restart(route.key);
-            if (focused.key !== route.key) navigateToTab(route.key);
+            navigateToTab(route.key);
           };
           return (
             <View key={item.key} style={{ flex: 1, alignItems: "center" }}>
