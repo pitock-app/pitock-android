@@ -919,7 +919,7 @@ export default function Dashboard() {
               <DashSection key={`scale-${layout.version}`} icon="scale" title="Spesa evitabile" description="Quanto di ciò che compri è essenziale, utile o superfluo, secondo la lettura degli scontrini.">
                 <ChartCard
                   title="Indice di evitabilità"
-                  description={avoidOpen ? `Acquisti «${avoidOpen}» nel periodo` : "Quota della spesa che si poteva evitare: il superfluo conta per intero, l'utile per metà."}
+                  description={avoidOpen ? `Acquisti «${capitalize(avoidOpen)}» nel periodo` : "Quota della spesa che si poteva evitare: il superfluo conta per intero, l'utile per metà."}
                   table={<DataRows rows={[["Livello", "Importo", "Quota"], ...a.LEVELS.map((l) => [capitalize(l), money(avoid.by[l]), formatShare(avoidTotal > 0 ? (avoid.by[l] / avoidTotal) * 100 : 0, 0)])]} />}
                 >
                   <AvoidabilityOverview lines={lines} open={avoidOpen} setOpen={setAvoidOpen} />

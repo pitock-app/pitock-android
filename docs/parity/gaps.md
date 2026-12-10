@@ -1,6 +1,8 @@
 # Stato parità (condiviso)
 
-Fase corrente: 4 — implementazione. Livello dati (e3fbcb8..2ce672b, review ok) e componenti base (7567e46, review ok) su main; eccezioni protette chiuse (056ccd0).
+Fase corrente: 4 completata (tutte le schermate su main) — consolidamento componenti base, poi fase 5.
+
+Storico fase 4: Livello dati (e3fbcb8..2ce672b, review ok) e componenti base (7567e46, review ok) su main; eccezioni protette chiuse (056ccd0).
 
 Ondata 1 (in corso): auth+shell, dashboard, receipts, receipt-detail+edit. Ondata 2: chat, reconciliation, settings*, add+manuale (dopo receipt-form).
 
@@ -47,7 +49,7 @@ Dettaglio riga per riga (differenze, causa file:riga, correzione esatta): `docs/
 | register | src/app/register.tsx | 7 / 5 / 0 | Screen auth, Checkbox Chrome (stato selezionato da catturare) | merged 70df5a3, attesa verifica visiva |
 | auth callback | src/app/auth/callback.tsx | 0 / 0 / 1 | — | merged 70df5a3, attesa verifica visiva |
 | shell / user menu | src/app/(tabs)/_layout.tsx | 0 / 0 / 2 | hook GET /v1/me (dati) | merged 70df5a3, attesa verifica visiva |
-| dashboard | src/app/(tabs)/index.tsx, src/ui/dash.tsx, charts.tsx | 16 / 12 / 3 | Select, DateField, BarList, ChartTooltip, DataTable, AnimatedNumber; calcoli web in src/lib/shared (dati) | in corso (ondata 1) |
+| dashboard | src/app/(tabs)/index.tsx, src/ui/dash.tsx, charts.tsx | 16 / 12 / 3 | Select, DateField, BarList, ChartTooltip, DataTable, AnimatedNumber; calcoli web in src/lib/shared (dati) | merged, attesa verifica visiva |
 | chat | src/ui/chat-panel.tsx | 5 / 3 / 0 | Input multiline, DataTable | merged, attesa verifica visiva (tastiera nel Modal da verificare) |
 | receipts | src/app/(tabs)/receipts.tsx | 7 / 5 / 1 | Select, DateField, StatusBadge/SourceBadge | merged, attesa verifica visiva |
 | receipt-detail (+ edit inline) | src/app/(tabs)/receipt/[id].tsx, edit.tsx, src/ui/receipt-form.tsx | 15 / 5 / 0 | Select, Field, DateField datetime, Dialog; validazione (dati?) | merged, attesa verifica visiva |
@@ -85,3 +87,4 @@ Screen variante auth; Card titolo/descrizione ReactNode + Section con border; Fi
 - Codici AI duplicati in add.tsx:48 e receipt/[id].tsx:24 → needsAiSettings/suggestsOwnKey in src/lib/errors.ts (protetto: chiedere).
 - Dimensione file in coda visibile solo dopo la preparazione: serve size in PickedFile (livello dati, bassa).
 - Dashboard rifiniture (review 8ca7470): evitabilità "su 100" ml-4, gap-x 12, formatNumber, barra h16 r-full segmenti premibili, nota non classificato; evitabilità per mese chip premibili gap4 px10, compact, periodi vuoti; ciambella gap16, righe r-md, bordo 2px; "Senza negozio" in fondo in grigio; previsione media sw1 opacity .6; drag: salto al rilascio da verificare in video; evitabilità senza update ottimistico; colore scorciatoie senza transizione 150ms; quantità "× 2" nel dettaglio; letterali raggi e glow slider.
+- Dashboard tabelle: indice evitabilità quota formatShare(…,1) e solo livelli >0; evitabilità per periodo colonna "Indice" e solo livelli presenti (bassa).
