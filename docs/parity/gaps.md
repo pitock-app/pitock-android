@@ -1,6 +1,6 @@
 # Stato parità (condiviso)
 
-Fase corrente: 4 completata (tutte le schermate su main) — consolidamento componenti base, poi fase 5.
+Fase corrente: 5 — verifica visiva. Bloccata: manca ambiente Android (JDK, adb, emulatore); in attesa di decisione utente. Componenti base consolidati (5753aa3, 2497f04, review ok).
 
 Storico fase 4: Livello dati (e3fbcb8..2ce672b, review ok) e componenti base (7567e46, review ok) su main; eccezioni protette chiuse (056ccd0).
 
