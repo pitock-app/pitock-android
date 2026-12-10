@@ -10,24 +10,26 @@ import { supabase } from "@/lib/supabase";
 // Messaggi di loginSchema (features/auth/auth.schema.ts della web).
 const EMAIL_INVALID = "Inserisci un indirizzo email valido.";
 const PASSWORD_REQUIRED = "Inserisci la password.";
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const EMAIL_RE = /^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$/;
 
 export default function Login() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
+  const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const validate = (): { email?: string; password?: string } => ({
+    email: EMAIL_RE.test(email.trim()) ? undefined : EMAIL_INVALID,
+    password: password ? undefined : PASSWORD_REQUIRED,
+  });
+  const errors = submitted ? validate() : {};
+
   const submit = async () => {
-    const found = {
-      email: EMAIL_RE.test(email.trim()) ? undefined : EMAIL_INVALID,
-      password: password ? undefined : PASSWORD_REQUIRED,
-    };
-    setErrors(found);
+    setSubmitted(true);
     setError("");
-    if (found.email || found.password) return;
+    if (Object.values(validate()).some(Boolean)) return;
     setBusy(true);
     const res = await supabase.auth.signInWithPassword({ email: email.trim(), password });
     // Come la web: dopo il successo resta disabilitato fino al cambio di pagina.
@@ -40,7 +42,7 @@ export default function Login() {
   return (
     <Screen top variant="auth">
       <Card
-        title="Accedi" titleStyle={{ ...tokens.text.xl, fontWeight: "600" }}
+        title="Accedi" titleStyle={{ ...tokens.text.xl, fontWeight: tokens.fontWeight.semibold }}
         description="Entra in Pitock con email e password."
       >
         <View style={{ gap: 16 }}>

@@ -71,10 +71,7 @@ function UserMenu() {
         disabled={leaving}
         onPress={() => {
           setLeaving(true);
-          void supabase.auth.signOut({ scope: "local" }).then(
-            () => router.replace("/login"),
-            () => setLeaving(false),
-          );
+          void supabase.auth.signOut({ scope: "local" }).finally(() => router.replace("/login"));
         }}
       />
     </View>

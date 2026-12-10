@@ -13,7 +13,7 @@ const EMAIL_INVALID = "Inserisci un indirizzo email valido.";
 const PASSWORD_SHORT = "La password deve avere almeno 8 caratteri.";
 const PASSWORD_MISMATCH = "Le password non coincidono.";
 const CONSENT_REQUIRED = "Necessario per usare Pitock.";
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const EMAIL_RE = /^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$/;
 
 type Errors = Partial<Record<"email" | "password" | "repeat" | "terms" | "health", string>>;
 
@@ -49,24 +49,26 @@ export default function Register() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [repeat, setRepeat] = useState("");
-  const [errors, setErrors] = useState<Errors>({});
+  const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [terms, setTerms] = useState(false);
   const [health, setHealth] = useState(false);
 
+  const validate = (): Errors => ({
+    email: EMAIL_RE.test(email.trim()) ? undefined : EMAIL_INVALID,
+    password: password.length >= 8 ? undefined : PASSWORD_SHORT,
+    repeat: password === repeat ? undefined : PASSWORD_MISMATCH,
+    terms: terms ? undefined : CONSENT_REQUIRED,
+    health: health ? undefined : CONSENT_REQUIRED,
+  });
+  const errors = submitted ? validate() : {};
+
   const submit = async () => {
-    const found: Errors = {
-      email: EMAIL_RE.test(email.trim()) ? undefined : EMAIL_INVALID,
-      password: password.length >= 8 ? undefined : PASSWORD_SHORT,
-      repeat: password === repeat ? undefined : PASSWORD_MISMATCH,
-      terms: terms ? undefined : CONSENT_REQUIRED,
-      health: health ? undefined : CONSENT_REQUIRED,
-    };
-    setErrors(found);
+    setSubmitted(true);
     setError("");
-    if (Object.values(found).some(Boolean)) return;
+    if (Object.values(validate()).some(Boolean)) return;
     setBusy(true);
     const res = await supabase.auth.signUp({
       email: email.trim(),
@@ -85,13 +87,13 @@ export default function Register() {
   return (
     <Screen top variant="auth">
       <Card
-        title="Crea un account" titleStyle={{ ...tokens.text.xl, fontWeight: "600" }}
+        title="Crea un account" titleStyle={{ ...tokens.text.xl, fontWeight: tokens.fontWeight.semibold }}
         description="Registrati per iniziare a raccogliere i tuoi scontrini."
       >
         <View style={{ gap: 16 }}>
           {sent ? (
             <View
-              accessibilityRole="alert"
+              accessibilityLiveRegion="polite"
               style={{
                 borderWidth: 1, borderColor: t.border, borderRadius: tokens.radius.md,
                 paddingHorizontal: 12, paddingVertical: 8,
