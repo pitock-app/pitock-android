@@ -1,16 +1,21 @@
 import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
+import { Picker } from "@react-native-picker/picker";
 import { Image } from "expo-image";
 import { NavigationContext, NavigationRouteContext } from "expo-router/react-navigation";
-import { createContext, useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from "react";
+import {
+  Children, cloneElement, createContext, isValidElement, useContext, useEffect, useRef, useState,
+  type ComponentRef, type ReactNode, type RefObject,
+} from "react";
 import {
   KeyboardAvoidingView, Linking, Pressable, RefreshControl, ScrollView, Text, TextInput, View,
   type DimensionValue, type StyleProp, type TextInputProps, type TextProps, type TextStyle, type ViewStyle,
 } from "react-native";
 import Animated from "react-native-reanimated";
 import { useSafeAreaFrame, useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Circle, Path, Polyline, Rect } from "react-native-svg";
 import { errorMessage } from "@/lib/errors";
 import { LEGAL_URL, PRIVACY_URL, TERMS_URL } from "@/lib/legal";
-import { capitalize, formatDate } from "@/lib/format";
+import { capitalize } from "@/lib/format";
 import { Icon, type IconName } from "./icons";
 import { PULSE, SPIN, TRANSITION } from "./motion";
 import { useTheme, type Theme } from "./theme";
@@ -191,10 +196,12 @@ export function useScrollToTopOnTabPress(ref: RefObject<Scrollable | null>) {
 /**
  * Pagina della web: `<main>` (alto almeno quanto il viewport, come `min-h-dvh`) e SiteFooter
  * sotto, nello stesso scroll. `top`: fuori dalla shell, lascia la barra di stato sopra lo scroll.
+ * `variant="auth"`: layout `(auth)` della web, `<main>` min-h-dvh centrato in verticale e in
+ * orizzontale, gap-8, px-4 py-10, `<Logo size={40}/>` sopra e figli larghi al più max-w-sm (384).
  */
 export function Screen({
-  children, top, onRefresh, gap = 24,
-}: { children: ReactNode; top?: boolean; onRefresh?: () => Promise<unknown>; gap?: number }) {
+  children, top, onRefresh, gap = 24, variant = "page",
+}: { children: ReactNode; top?: boolean; onRefresh?: () => Promise<unknown>; gap?: number; variant?: "page" | "auth" }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const frame = useSafeAreaFrame();
@@ -226,7 +233,21 @@ export function Screen({
           ) : undefined
         }
       >
-        <View style={{ gap, ...padding, minHeight: frame.height - statusBar }}>{children}</View>
+        {variant === "auth" ? (
+          <View
+            style={{
+              gap: 32, alignItems: "center", justifyContent: "center", paddingVertical: 40,
+              paddingLeft: padding.paddingLeft, paddingRight: padding.paddingRight,
+              // dvh della TWA: lo schermo senza barra di stato e barra di navigazione
+              minHeight: frame.height - insets.top - insets.bottom,
+            }}
+          >
+            <Logo size={40} />
+            <View style={{ width: "100%", maxWidth: 384, gap: 32 }}>{children}</View>
+          </View>
+        ) : (
+          <View style={{ gap, ...padding, minHeight: frame.height - statusBar }}>{children}</View>
+        )}
         <SiteFooter />
       </ScrollView>
     </KeyboardAvoidingView>
@@ -243,12 +264,15 @@ export const ring = (color: string, width = 1) => `0 0 0 ${width}px ${color}`;
  * (16, `size="sm"` 12), testo text-sm. Header e contenuto con px = --card-spacing.
  */
 export function Card({
-  title, hint, description, action, footer, size = "default", children, style,
+  title, titleStyle, hint, description, action, footer, size = "default", children, style,
 }: {
-  title?: string;
+  /** Stringa = CardTitle; un nodo si mostra così com'è (es. h1 text-xl semibold di AuthCard via `titleStyle`). */
+  title?: ReactNode;
+  titleStyle?: StyleProp<TextStyle>;
   /** Storico: CardDescription. */
   hint?: string;
-  description?: string;
+  /** CardDescription: text-sm muted; un nodo (testo con link) si mostra così com'è. */
+  description?: ReactNode;
   action?: ReactNode;
   footer?: ReactNode;
   size?: "default" | "sm";
@@ -271,16 +295,16 @@ export function Card({
       {title || desc || action ? (
         <View style={{ paddingHorizontal: s, flexDirection: "row", gap: 4, alignItems: "flex-start" }}>
           <View style={{ flex: 1, gap: 4 }}>
-            {title ? (
+            {typeof title === "string" ? (
               // text-base leading-snug font-medium (sm: text-sm)
               <Txt
                 size={size === "sm" ? "sm" : "base"} weight="medium" accessibilityRole="header"
-                style={{ lineHeight: (size === "sm" ? 14 : 16) * tokens.leading.snug, color: t.cardForeground }}
+                style={[{ lineHeight: (size === "sm" ? 14 : 16) * tokens.leading.snug, color: t.cardForeground }, titleStyle]}
               >
                 {title}
               </Txt>
-            ) : null}
-            {desc ? <Txt size="sm" tone="muted">{desc}</Txt> : null}
+            ) : title}
+            {typeof desc === "string" ? <Txt size="sm" tone="muted">{desc}</Txt> : desc}
           </View>
           {action}
         </View>
@@ -296,6 +320,30 @@ export function Card({
           {footer}
         </View>
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * Riquadro delle impostazioni: `bg-card rounded-xl border p-4` (bordo vero di 1px, non il ring
+ * della Card). `plain`: senza bg-card (`rounded-xl border p-4`); `danger`: `border-destructive/40`
+ * senza sfondo (zona "Elimina account"). `gap` = classi gap-N del contenitore.
+ */
+export function Section({
+  children, gap = 0, plain, danger, style,
+}: { children: ReactNode; gap?: number; plain?: boolean; danger?: boolean; style?: StyleProp<ViewStyle> }) {
+  const t = useTheme();
+  return (
+    <View
+      style={[
+        {
+          borderWidth: 1, borderColor: danger ? alpha(t.destructive, 0.4) : t.border, borderRadius: radius.xl,
+          padding: 16, gap, backgroundColor: plain || danger ? "transparent" : t.card,
+        },
+        style,
+      ]}
+    >
+      {children}
     </View>
   );
 }
@@ -475,59 +523,187 @@ export function Input({
   );
 }
 
-/** Label + Input h-11 in colonna con gap-1.5, come i form della web. */
-export function Field({ label, invalid, ...props }: TextInputProps & { label: string; invalid?: boolean }) {
+/** Proprietà che `Field` passa al controllo (come `FieldControlProps` della web). */
+export type FieldControl = { invalid: boolean; accessibilityLabel: string };
+
+/**
+ * Field della web (components/form/Field): colonna gap-1.5 con Label, controllo, hint
+ * (text-xs muted) ed errore (text-sm destructive, rende il controllo `invalid`).
+ * `labelSuffix` = span muted font-normal tra parentesi, a 8 dal testo (Label è flex gap-2).
+ * Senza `children` il controllo è un Input alto `height` (h-11 = 44 di default, auth h-10 = 40);
+ * con `children` (render prop) si usa Select, DateField o un Input personalizzato.
+ */
+export function Field({
+  label, labelSuffix, hint, error, invalid, height = 44, children, style, ...props
+}: Omit<TextInputProps, "style" | "children"> & {
+  label: string;
+  labelSuffix?: string;
+  hint?: string;
+  error?: string | null;
+  invalid?: boolean;
+  height?: number;
+  children?: (control: FieldControl) => ReactNode;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const bad = Boolean(error) || Boolean(invalid);
   return (
-    <View style={{ gap: 6, flexGrow: 1, flexBasis: 100 }}>
-      <Label>{label}</Label>
-      <Input accessibilityLabel={label} height={44} invalid={invalid} {...props} />
+    <View style={[{ gap: 6 }, style]}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Label>{label}</Label>
+        {labelSuffix ? (
+          <Txt size="sm" tone="muted" style={{ lineHeight: TEXT.sm.fontSize }}>({labelSuffix})</Txt>
+        ) : null}
+      </View>
+      {children ? children({ invalid: bad, accessibilityLabel: label }) : (
+        <Input accessibilityLabel={label} height={height} invalid={bad} {...props} />
+      )}
+      {hint ? <Txt size="xs" tone="muted">{hint}</Txt> : null}
+      {error ? <Txt size="sm" tone="danger" accessibilityLiveRegion="polite">{error}</Txt> : null}
     </View>
   );
 }
 
+/**
+ * Campi affiancati che vanno a capo (gap 12, allineati in basso). I Field e DateField figli
+ * diretti si dividono la riga (flex-grow 1, base 100); gli altri figli restano come sono.
+ */
 export const Row = ({ children }: { children: ReactNode }) => (
   <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, alignItems: "flex-end" }}>
-    {children}
+    {Children.map(children, (c) =>
+      isValidElement<{ style?: StyleProp<ViewStyle> }>(c) && (c.type === Field || c.type === DateField)
+        ? cloneElement(c, { style: [{ flexGrow: 1, flexBasis: 100 }, c.props.style] })
+        : c)}
   </View>
 );
+
+// ---------------------------------------------------------------- select
+
+export type SelectOption<T extends string = string> = { value: T; label: string; disabled?: boolean };
+
+/**
+ * Aspetti dei `<select>` della web. `form` = NativeSelect (border-input rounded-lg px-2.5
+ * text-base, bg trasparente, dark input/30); `card` = DimensionFilters (bg-card rounded-xl
+ * px-3 text-sm); `compact` = EntryActions/AvoidabilityPicker (bg-card rounded-xl px-2 text-sm
+ * w-32); `background` = PriceHistory (bg-background rounded-lg px-3 text-sm). Tutti h-11.
+ */
+const SELECT_LOOK = {
+  form: { r: radius.lg, px: 10, size: "base", width: undefined },
+  card: { r: radius.xl, px: 12, size: "sm", width: undefined },
+  compact: { r: radius.xl, px: 8, size: "sm", width: 128 },
+  background: { r: radius.lg, px: 12, size: "sm", width: undefined },
+} as const satisfies Record<string, { r: number; px: number; size: TextSize; width?: number }>;
+export type SelectLook = keyof typeof SELECT_LOOK;
+
+/** Freccia del menulist di Chrome Android: 9,1×6 dp, tratto 2, a 4,6 dp dal bordo destro esterno. */
+const SelectArrow = ({ color }: { color: string }) => (
+  <Svg width={9.1} height={6} viewBox="0 0 9.1 6" style={{ position: "absolute", right: 3.6, top: 18.4 }}>
+    <Polyline points="0.75,0.75 4.55,4.55 8.35,0.75" fill="none" stroke={color} strokeWidth={2} strokeLinejoin="miter" />
+  </Svg>
+);
+
+/**
+ * `<select>` nativo della web. Il campo riproduce Chrome Android (testo a 4 dp dal padding,
+ * freccia del menulist); al tocco si apre il selettore di sistema (Picker in modalità dialog,
+ * trasparente sopra il campo), come la lista che Chrome apre per i `<select>`.
+ * Mostra la prima opzione se `value` non corrisponde a nessuna, come il browser.
+ */
+export function Select<T extends string>({
+  value, options, onChange, look = "form", invalid, disabled, accessibilityLabel, style,
+}: {
+  value: T;
+  options: readonly SelectOption<T>[];
+  onChange: (value: T) => void;
+  look?: SelectLook;
+  invalid?: boolean;
+  disabled?: boolean;
+  accessibilityLabel?: string;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const t = useTheme();
+  const dark = t.scheme === "dark";
+  const l = SELECT_LOOK[look];
+  const shown = options.find((o) => o.value === value) ?? options[0];
+  const bg = look === "form" ? (dark ? alpha(t.input, 0.3) : "transparent") : look === "background" ? t.background : t.card;
+  // Solo NativeSelect ha aria-invalid (come Input); gli altri select non sono mai invalidi.
+  const bad = invalid && look === "form";
+  return (
+    <View
+      style={[
+        {
+          height: 44, width: l.width, minWidth: 0, borderWidth: 1, borderRadius: l.r, backgroundColor: bg,
+          borderColor: bad ? (dark ? alpha(t.destructive, 0.5) : t.destructive) : t.input,
+          boxShadow: bad ? ring(alpha(t.destructive, dark ? 0.4 : 0.2), 3) : undefined,
+          opacity: disabled ? tokens.opacity.disabled : 1, justifyContent: "center",
+        },
+        style,
+      ]}
+    >
+      <Txt size={l.size} numberOfLines={1} style={{ marginLeft: l.px + 4, marginRight: l.px + 4 + 9.1 }}>
+        {shown?.label ?? ""}
+      </Txt>
+      <SelectArrow color={t.foreground} />
+      <Picker
+        mode="dialog" selectedValue={value} enabled={!disabled} accessibilityLabel={accessibilityLabel}
+        onValueChange={(v) => v !== value && onChange(v as T)}
+        style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, opacity: 0 }}
+      >
+        {options.map((o) => <Picker.Item key={o.value} value={o.value} label={o.label} enabled={!o.disabled} />)}
+      </Picker>
+    </View>
+  );
+}
 
 // ---------------------------------------------------------------- tabs
 
 /**
  * TabsList + TabsTrigger della web (variant default): contenitore bg-muted h-8 p-[3px]
- * rounded-lg; voce attiva bg-background (dark: input/30 con bordo input) + shadow-sm,
- * testo text-sm font-medium.
+ * rounded-lg; voce h-[calc(100%-1px)] rounded-md px-1.5 gap-1.5, attiva bg-background
+ * (dark: input/30 con bordo input) + shadow-sm, testo e icona (16) text-sm font-medium.
+ * `full` = AddReceiptTabs: lista `h-13 w-full` (52), voci flex-1 `min-h-11 gap-1.5 px-2`.
  */
 export function Tabs<T extends string>({
-  value, options, labels, onChange, style,
+  value, options, labels, icons, full, onChange, style,
 }: {
   value: T;
   options: readonly T[];
   labels?: Partial<Record<T, string>>;
+  icons?: Partial<Record<T, IconName>>;
+  full?: boolean;
   onChange: (value: T) => void;
   style?: StyleProp<ViewStyle>;
 }) {
   const t = useTheme();
   const dark = t.scheme === "dark";
-  // Lista w-fit con voci flex-1: tutte larghe quanto la più larga (etichetta + px-1.5 + bordo).
+  const height = full ? 52 : 32;
+  const px = full ? 8 : 6;
+  // Lista w-fit con voci flex-1: tutte larghe quanto la più larga (contenuto + padding + bordo).
   const [widest, setWidest] = useState(0);
   return (
     <View
       accessibilityRole="tablist"
-      style={[{ flexDirection: "row", height: 32, padding: 3, borderRadius: radius.lg, backgroundColor: t.muted, alignSelf: "flex-start" }, style]}
+      style={[
+        { flexDirection: "row", height, padding: 3, borderRadius: radius.lg, backgroundColor: t.muted, alignSelf: full ? "stretch" : "flex-start" },
+        style,
+      ]}
     >
       {options.map((o) => {
         const on = o === value;
+        const fg = on ? t.foreground : t.mutedForeground;
+        const icon = icons?.[o];
         return (
           <Pressable
             key={o} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onChange(o)}
-            style={{ flexGrow: 1, height: 25, minWidth: widest }}
+            style={full ? { flex: 1, height: height - 7, minHeight: 44 } : { flexGrow: 1, height: height - 7, minWidth: widest }}
           >
             <Animated.View
+              onLayout={full ? undefined : (e) => {
+                const w = e.nativeEvent.layout.width;
+                setWidest((prev) => Math.max(prev, w));
+              }}
               style={[
                 {
-                  flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 6, paddingVertical: 2,
-                  borderRadius: radius.md, borderWidth: 1,
+                  flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6,
+                  paddingHorizontal: px, paddingVertical: 2, borderRadius: radius.md, borderWidth: 1,
                   borderColor: on && dark ? t.input : "transparent",
                   backgroundColor: on ? (dark ? alpha(t.input, 0.3) : t.background) : "transparent",
                   boxShadow: on ? shadow.sm : undefined,
@@ -535,13 +711,8 @@ export function Tabs<T extends string>({
                 TRANSITION.all,
               ]}
             >
-              <Txt
-                size="sm" weight="medium" tone={on ? "text" : "muted"} numberOfLines={1}
-                onLayout={(e) => {
-                  const w = e.nativeEvent.layout.width + 6 * 2 + 2;
-                  setWidest((prev) => Math.max(prev, w));
-                }}
-              >
+              {icon ? <Icon name={icon} size={16} color={fg} /> : null}
+              <Txt size="sm" weight="medium" numberOfLines={1} style={{ color: fg }}>
                 {labels?.[o] ?? o}
               </Txt>
             </Animated.View>
@@ -605,44 +776,333 @@ export function Choice<T extends string>({
   );
 }
 
-/** Il selettore Android usa il fuso del telefono: si scambiano solo anno, mese e giorno. */
+const two = (n: number) => String(n).padStart(2, "0");
+
+/**
+ * Testo del campo data di Chrome it-IT: "gg/mm/aaaa" (date) e "gg/mm/aaaa, --:--"
+ * (datetime-local) da vuoto, "01/12/2026" e "10/12/2026, 16:01" con un valore.
+ */
+export function chromeDateText(value: string, mode: "date" | "datetime" = "date") {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(value);
+  const day = m ? `${m[3]}/${m[2]}/${m[1]}` : "gg/mm/aaaa";
+  if (mode === "date") return day;
+  return `${day}, ${m?.[4] ? `${m[4]}:${m[5]}` : "--:--"}`;
+}
+
+/** Icona del calendar-picker-indicator di Chrome (15×15, nero; bianco con color-scheme dark). */
+const CalendarIndicator = ({ color }: { color: string }) => (
+  <Svg width={15} height={15} viewBox="0 0 24 24">
+    <Path fill={color} d="M20 3h-1V1h-2v2H7V1H5v2H4c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 18H4V8h16v13z" />
+  </Svg>
+);
+
+/** Larghezza intrinseca dell'`<input type="date">` di Chrome a text-base, quando non è stirato. */
+export const DATE_INTRINSIC_WIDTH = 172;
+
+/**
+ * `<input type="date">` / `type="datetime-local"` di Chrome Android con le classi di Input h-11:
+ * testo a padding 10, icona calendario a destra. Al tocco si apre il selettore di sistema come in
+ * Chrome (Imposta / Annulla / Cancella, che svuota il campo); in datetime dopo la data si sceglie
+ * l'ora. `value` come l'input web: "aaaa-mm-gg" o "aaaa-mm-ggThh:mm", "" se vuoto. Il selettore usa
+ * il fuso del telefono: si scambiano solo i campi, mai istanti.
+ * `intrinsic`: larghezza 172 (righe flex-wrap della web); altrimenti si stira. `look="muted"`:
+ * PeriodPicker (`bg-muted/60 rounded-xl border-transparent`). Con `label` è già dentro un Field.
+ */
 export function DateField({
-  label, value, onChange, clearable,
-}: { label: string; value: string; onChange: (day: string) => void; clearable?: boolean }) {
+  label, value, onChange, mode = "date", intrinsic, look = "form", invalid, error, accessibilityLabel, style,
+}: {
+  label?: string;
+  accessibilityLabel?: string;
+  value: string;
+  onChange: (value: string) => void;
+  mode?: "date" | "datetime";
+  intrinsic?: boolean;
+  look?: "form" | "muted";
+  invalid?: boolean;
+  error?: string | null;
+  style?: StyleProp<ViewStyle>;
+}) {
+  if (label) {
+    return (
+      <Field label={label} error={error} invalid={invalid} style={style}>
+        {(c) => <DateInput value={value} onChange={onChange} mode={mode} intrinsic={intrinsic} look={look} {...c} />}
+      </Field>
+    );
+  }
+  return (
+    <DateInput
+      value={value} onChange={onChange} mode={mode} intrinsic={intrinsic} look={look} invalid={invalid}
+      accessibilityLabel={accessibilityLabel} style={style}
+    />
+  );
+}
+
+function DateInput({
+  value, onChange, mode, intrinsic, look, invalid, style, accessibilityLabel,
+}: {
+  value: string; onChange: (value: string) => void; mode: "date" | "datetime"; intrinsic?: boolean;
+  look: "form" | "muted"; invalid?: boolean; style?: StyleProp<ViewStyle>; accessibilityLabel?: string;
+}) {
+  const t = useTheme();
+  const dark = t.scheme === "dark";
+  const buttons = {
+    positiveButton: { label: "Imposta" }, negativeButton: { label: "Annulla" }, neutralButton: { label: "Cancella" },
+    onNeutralButtonPress: () => onChange(""),
+  };
   const open = () => {
-    const [y, m, d] = value.split("-").map(Number);
+    const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(value);
+    const now = new Date();
+    const start = m ? new Date(+m[1]!, +m[2]! - 1, +m[3]!, m[4] ? +m[4] : 12, m[5] ? +m[5] : 0) : now;
     DateTimePickerAndroid.open({
-      mode: "date",
-      value: y && m && d ? new Date(y, m - 1, d, 12) : new Date(),
-      onValueChange: (_event, date) => {
-        const two = (n: number) => String(n).padStart(2, "0");
-        onChange(`${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`);
+      ...buttons, mode: "date", value: start,
+      onValueChange: (_e, d) => {
+        const day = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+        if (mode === "date") return onChange(day);
+        DateTimePickerAndroid.open({
+          ...buttons, mode: "time", is24Hour: true, value: m?.[4] ? start : now,
+          onValueChange: (_e2, h) => onChange(`${day}T${two(h.getHours())}:${two(h.getMinutes())}`),
+        });
       },
     });
   };
-  const t = useTheme();
+  const text = chromeDateText(value, mode);
+  const muted = look === "muted";
+  const border = invalid ? (dark ? alpha(t.destructive, 0.5) : t.destructive) : muted ? "transparent" : t.input;
   return (
-    <View style={{ gap: 6, flexGrow: 1, flexBasis: 140 }}>
-      <Label>{label}</Label>
-      {/* Come il campo data del sito: aspetto da campo di testo, il calendario si apre al tocco. */}
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ? `${accessibilityLabel}: ${text}` : text}
+      onPress={open}
+      style={[
+        {
+          height: 44, width: intrinsic ? DATE_INTRINSIC_WIDTH : undefined, borderWidth: 1, borderColor: border,
+          borderRadius: muted ? radius.xl : radius.lg, paddingLeft: 10, paddingRight: 13.3 - 1,
+          backgroundColor: muted ? alpha(t.muted, 0.6) : dark ? alpha(t.input, 0.3) : "transparent",
+          boxShadow: invalid ? ring(alpha(t.destructive, dark ? 0.4 : 0.2), 3) : undefined,
+          flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+        },
+        style,
+      ]}
+    >
+      <Txt numberOfLines={1}>{text}</Txt>
+      <CalendarIndicator color={dark ? "#ffffff" : "#000000"} />
+    </Pressable>
+  );
+}
+
+// ---------------------------------------------------------------- checkbox e radio
+
+/**
+ * Colori dei controlli nativi di Chrome, catturati sulla web (register__ds-checked*,
+ * settings-ai__default/dark): bordo e fondo da spenti, accento di default, colore del segno.
+ * Con un accent-color chiaro (brand) Chrome usa il segno scuro #3b3b3b anche in light.
+ */
+const CHROME_CONTROL = {
+  light: { border: "#767676", fill: "#ffffff", accent: "#0075ff", mark: "#ffffff" },
+  dark: { border: "#858585", fill: "#3b3b3b", accent: "#99c8ff", mark: "#3b3b3b" },
+  brandMark: "#3b3b3b",
+} as const;
+
+function useChromeControl(brand: boolean) {
+  const t = useTheme();
+  const c = CHROME_CONTROL[t.scheme];
+  return { ...c, accent: brand ? t.brand : c.accent, mark: brand ? CHROME_CONTROL.brandMark : c.mark };
+}
+
+/**
+ * `<input type="checkbox">` di Chrome (solo il disegno: la riga premibile è della schermata, come
+ * `<label>`). 13×13 di default (register, accento di default); `size={20}` + `brand` = FallbackToggle
+ * (`size-5 accent-brand`). Raggio 2, bordo 1; spunta di Chromium (0,2/0,5 → 0,4/0,7 → 0,8/0,2,
+ * tratto 0,16×lato). In register l'input è stirato all'altezza del testo (mt-1) e il quadrato sta
+ * al centro: avvolgerlo in una View `marginTop: 4, justifyContent: "center"`.
+ */
+export function Checkbox({ checked, size = 13, brand = false }: { checked: boolean; size?: number; brand?: boolean }) {
+  const c = useChromeControl(brand);
+  const s = size;
+  return (
+    <Svg width={s} height={s} viewBox={`0 0 ${s} ${s}`}>
+      {checked ? (
+        <>
+          <Rect x={0} y={0} width={s} height={s} rx={2} fill={c.accent} />
+          <Polyline
+            points={`${s * 0.2},${s * 0.5} ${s * 0.4},${s * 0.7} ${s * 0.8},${s * 0.2}`}
+            fill="none" stroke={c.mark} strokeWidth={s * 0.16} strokeLinecap="butt" strokeLinejoin="miter"
+          />
+        </>
+      ) : (
+        <>
+          <Rect x={0} y={0} width={s} height={s} rx={2} fill={c.border} />
+          <Rect x={1} y={1} width={s - 2} height={s - 2} rx={1} fill={c.fill} />
+        </>
+      )}
+    </Svg>
+  );
+}
+
+/**
+ * `<input type="radio">` di Chrome, 16×16 (`size-4`), `brand` = `accent-brand` (AiModeSwitch).
+ * Spento: cerchio con bordo 1. Acceso: bordo accento, anello del colore del segno, punto
+ * accento rientrato del 20% (Chromium PaintRadio).
+ */
+export function Radio({ checked, size = 16, brand = false }: { checked: boolean; size?: number; brand?: boolean }) {
+  const c = useChromeControl(brand);
+  const r = size / 2;
+  return (
+    <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+      <Circle cx={r} cy={r} r={r} fill={checked ? c.accent : c.border} />
+      <Circle cx={r} cy={r} r={r - 1} fill={checked ? c.mark : c.fill} />
+      {checked ? <Circle cx={r} cy={r} r={r - size * 0.2} fill={c.accent} /> : null}
+    </Svg>
+  );
+}
+
+// ---------------------------------------------------------------- progresso
+
+/**
+ * Progress della web (base-ui): traccia bg-muted h-1 rounded-full, indicatore bg-primary con
+ * `transition-all` (150ms). `quota` = PlatformQuotaBar: h-2, indicatore rounded-full bg-brand
+ * (bg-destructive se `"exhausted"`), senza transizione. `value` in percentuale (0-100).
+ */
+export function Progress({
+  value, quota, accessibilityLabel, style,
+}: { value: number; quota?: "ok" | "exhausted"; accessibilityLabel?: string; style?: StyleProp<ViewStyle> }) {
+  const t = useTheme();
+  const pct = Math.min(100, Math.max(0, value));
+  return (
+    <View
+      accessibilityRole="progressbar" accessibilityLabel={accessibilityLabel}
+      accessibilityValue={{ min: 0, max: 100, now: Math.round(pct) }}
+      style={[{ height: quota ? 8 : 4, width: "100%", borderRadius: radius.full, backgroundColor: t.muted, overflow: "hidden" }, style]}
+    >
+      <Animated.View
+        style={[
+          {
+            height: "100%", width: `${pct}%`,
+            backgroundColor: quota ? (quota === "exhausted" ? t.destructive : t.brand) : t.primary,
+            borderRadius: quota ? radius.full : 0,
+          },
+          quota ? null : TRANSITION.all,
+        ]}
+      />
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------- avvisi
+
+/**
+ * Riquadro ambra della web (confidenza bassa, quadratura righe/totale): `flex items-start gap-2
+ * rounded-lg border border-amber-600/40 bg-amber-50 p-3 text-sm text-amber-900`, dark
+ * `bg-amber-950/40 text-amber-100`; icona triangle-alert 16 mt-0.5 nel colore del testo.
+ */
+export function Callout({ children, icon = "triangle-alert" }: { children: ReactNode; icon?: IconName }) {
+  const t = useTheme();
+  const p = tokens.palette;
+  const dark = t.scheme === "dark";
+  const fg = dark ? p.amber100 : p.amber900;
+  return (
+    <View
+      accessibilityRole="text"
+      style={{
+        flexDirection: "row", alignItems: "flex-start", gap: 8, borderRadius: radius.lg, borderWidth: 1,
+        borderColor: alpha(p.amber600, 0.4), backgroundColor: dark ? alpha(p.amber950, 0.4) : p.amber50, padding: 12,
+      }}
+    >
+      <View style={{ marginTop: 2 }}><Icon name={icon} size={16} color={fg} /></View>
+      {typeof children === "string" ? <Txt size="sm" style={{ flex: 1, color: fg }}>{children}</Txt> : <View style={{ flex: 1 }}>{children}</View>}
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------- tabelle
+
+/**
+ * `<details>` con `<summary>` di Chrome: triangolo del marker (lato 0,62 em, testo a 1,086 em)
+ * pieno a destra da chiuso, in giù da aperto. Default = ChartCard "Dati del grafico" (text-sm
+ * muted, min-h-11 centrato); ChatChart: `size="xs" minHeight={0}`; Riconciliazione: `muted={false}
+ * weight="semibold" minHeight={0} gap={8}`.
+ */
+export function Details({
+  summary, children, size = "sm", muted = true, weight = "normal", minHeight = 44, gap = 0, defaultOpen = false,
+}: {
+  summary: string;
+  children: ReactNode;
+  size?: TextSize;
+  muted?: boolean;
+  weight?: keyof typeof WEIGHT;
+  minHeight?: number;
+  gap?: number;
+  defaultOpen?: boolean;
+}) {
+  const t = useTheme();
+  const [open, setOpen] = useState(defaultOpen);
+  const fs = TEXT[size].fontSize;
+  const side = fs * 0.62;
+  const h = side * 0.875; // altezza del triangolo equilatero misurata (7,6 su 8,7 a 14px)
+  const color = muted ? t.mutedForeground : t.foreground;
+  return (
+    <View style={{ gap: open ? gap : 0 }}>
       <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${label}: ${value ? formatDate(`${value}T12:00:00Z`) : "nessuna data"}`}
-        onPress={open}
-        style={{
-          height: 44, borderWidth: 1, borderColor: t.input, borderRadius: radius.lg, paddingHorizontal: 10,
-          backgroundColor: t.scheme === "dark" ? alpha(t.input, 0.3) : "transparent", flexDirection: "row",
-          alignItems: "center", justifyContent: "space-between",
-        }}
+        accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)}
+        style={{ minHeight, flexDirection: "row", alignItems: "center" }}
       >
-        <Txt tone={value ? "text" : "muted"}>
-          {value ? formatDate(`${value}T12:00:00Z`) : "Scegli la data"}
-        </Txt>
-        <Icon name="calendar" size={16} color={t.foreground} />
+        <View style={{ width: fs * 1.086, height: TEXT[size].lineHeight, justifyContent: "center" }}>
+          <Svg width={side} height={side} viewBox={`0 0 ${side} ${side}`} style={{ marginTop: 1.3 }}>
+            <Path
+              fill={color}
+              d={open ? `M0 ${(side - h) / 2} H${side} L${side / 2} ${(side + h) / 2} Z` : `M${(side - h) / 2} 0 V${side} L${(side + h) / 2} ${side / 2} Z`}
+            />
+          </Svg>
+        </View>
+        <Txt size={size} weight={weight} style={{ color, flexShrink: 1 }}>{summary}</Txt>
       </Pressable>
-      {clearable && value ? (
-        <Button kind="secondary" title="Togli la data" onPress={() => onChange("")} />
-      ) : null}
+      {open ? children : null}
+    </View>
+  );
+}
+
+/**
+ * DataTable della web (ChartCard): text-sm; intestazioni font-medium py-2 con border-b; righe
+ * py-1.5 border-b tranne l'ultima; prima colonna a sinistra (intestazione di riga, normale),
+ * le altre pl-4 a destra in cifre tabellari. Come una tabella auto, ogni colonna dopo la prima
+ * è larga quanto la sua cella più larga; la prima prende il resto.
+ */
+export function DataTable({
+  headers, rows, size = "sm",
+}: { headers: string[]; rows: { key: string; cells: ReactNode[] }[]; size?: TextSize }) {
+  const t = useTheme();
+  const [widths, setWidths] = useState<number[]>([]);
+  const measure = (i: number, w: number) =>
+    setWidths((prev) => (w > (prev[i] ?? 0) ? Object.assign([...prev], { [i]: w }) : prev));
+  const cell = (content: ReactNode, i: number, head: boolean) => (
+    <View
+      key={i}
+      onLayout={i > 0 ? (e) => measure(i, e.nativeEvent.layout.width) : undefined}
+      style={i === 0 ? { flex: 1 } : { paddingLeft: 16, minWidth: widths[i], alignItems: "flex-end" }}
+    >
+      {typeof content === "string" || typeof content === "number" ? (
+        <Txt
+          size={size} weight={head ? "medium" : "normal"}
+          style={i > 0 ? { textAlign: "right", fontVariant: ["tabular-nums"] } : undefined}
+        >
+          {content}
+        </Txt>
+      ) : content}
+    </View>
+  );
+  return (
+    <View accessibilityRole="list">
+      <View style={{ flexDirection: "row", paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: t.border }}>
+        {headers.map((h, i) => cell(h, i, true))}
+      </View>
+      {rows.map((r, n) => (
+        <View
+          key={r.key}
+          style={{ flexDirection: "row", paddingVertical: 6, borderBottomWidth: n === rows.length - 1 ? 0 : 1, borderBottomColor: t.border }}
+        >
+          {r.cells.map((c, i) => cell(c, i, false))}
+        </View>
+      ))}
     </View>
   );
 }

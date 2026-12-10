@@ -1,6 +1,6 @@
 import { Children, cloneElement, isValidElement, useState, type ReactElement, type ReactNode } from "react";
 import { useRef } from "react";
-import { Modal, PanResponder, Pressable, ScrollView, View, type LayoutChangeEvent } from "react-native";
+import { PanResponder, Pressable, View, type LayoutChangeEvent } from "react-native";
 import { GestureDetector, usePanGesture, type PanGesture } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import Svg, {
@@ -9,7 +9,7 @@ import Svg, {
 } from "react-native-svg";
 import { money, percent } from "@/lib/format";
 import { readLayout, saveLayout } from "@/lib/preferences";
-import { Txt } from "./components";
+import { Field, Select, Txt } from "./components";
 import { Icon, type IconName } from "./icons";
 import { RADIUS, useTheme, type Theme } from "./theme";
 
@@ -844,51 +844,21 @@ export function Heatmap({
 }
 
 
-/** Menu a tendina come i select del sito: campo con freccia, elenco in un pannello. */
+/**
+ * Storico: Field + Select (NativeSelect della web) con la voce "tutti" (`allLabel`, valore
+ * vuoto → null) in testa, salvo `noAll`.
+ */
 export function SelectField({
   label, value, options, allLabel, onChange, noAll,
 }: {
   label: string; value: string | null; options: { value: string; label: string }[];
   allLabel: string; onChange: (value: string | null) => void; noAll?: boolean;
 }) {
-  const t = useTheme();
-  const [open, setOpen] = useState(false);
-  const shown = options.find((o) => o.value === value)?.label ?? allLabel;
-  const rows = noAll ? options : [{ value: "", label: allLabel }, ...options];
+  const all = noAll ? options : [{ value: "", label: allLabel }, ...options];
   return (
-    <View style={{ gap: 6 }}>
-      <Txt size={14} bold>{label}</Txt>
-      <Pressable
-        accessibilityRole="combobox" accessibilityLabel={label} onPress={() => setOpen(true)}
-        style={{
-          minHeight: 48, borderRadius: RADIUS.control, borderWidth: 1, borderColor: t.input,
-          backgroundColor: t.card, paddingHorizontal: 14, flexDirection: "row", alignItems: "center",
-        }}
-      >
-        <Txt style={{ flex: 1 }} numberOfLines={1}>{shown}</Txt>
-        <Txt tone="muted">⌄</Txt>
-      </Pressable>
-      <Modal transparent visible={open} animationType="fade" onRequestClose={() => setOpen(false)}>
-        <Pressable
-          onPress={() => setOpen(false)}
-          style={{ flex: 1, backgroundColor: "#0f172a88", justifyContent: "center", padding: 24 }}
-        >
-          <View style={{ backgroundColor: t.card, borderRadius: RADIUS.card, maxHeight: "70%", overflow: "hidden" }}>
-            <ScrollView>
-              {rows.map((o) => (
-                <Pressable
-                  key={o.value} accessibilityRole="menuitem"
-                  onPress={() => { onChange(o.value || null); setOpen(false); }}
-                  style={{ minHeight: 48, justifyContent: "center", paddingHorizontal: 16, backgroundColor: (o.value || null) === value ? t.soft : undefined }}
-                >
-                  <Txt bold={(o.value || null) === value}>{o.label}</Txt>
-                </Pressable>
-              ))}
-            </ScrollView>
-          </View>
-        </Pressable>
-      </Modal>
-    </View>
+    <Field label={label}>
+      {(c) => <Select {...c} value={value ?? ""} options={all} onChange={(v) => onChange(v || null)} />}
+    </Field>
   );
 }
 

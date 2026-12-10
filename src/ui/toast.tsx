@@ -11,7 +11,9 @@ import { useTheme } from "./theme";
 import { tokens } from "./tokens";
 
 type Kind = "normal" | "success" | "error" | "info" | "warning";
-type Item = { id: number; kind: Kind; message: string; removed: boolean; swiped: boolean };
+/** Opzioni di sonner usate dalla web: testo sotto il titolo e un pulsante d'azione. */
+export type ToastOptions = { description?: string; action?: { label: string; onClick: () => void } };
+type Item = ToastOptions & { id: number; kind: Kind; message: string; removed: boolean; swiped: boolean };
 
 const S = tokens.sonner;
 let toasts: Item[] = []; // il più recente per primo, come sonner
@@ -19,9 +21,9 @@ let nextId = 1;
 const listeners = new Set<(list: Item[]) => void>();
 const emit = () => listeners.forEach((l) => l(toasts));
 
-function show(kind: Kind, message: string) {
+function show(kind: Kind, message: string, options: ToastOptions = {}) {
   const id = nextId++;
-  toasts = [{ id, kind, message, removed: false, swiped: false }, ...toasts];
+  toasts = [{ id, kind, message, ...options, removed: false, swiped: false }, ...toasts];
   emit();
   setTimeout(() => remove(id), S.toastLifetime);
   return id;
@@ -38,11 +40,11 @@ function remove(id: number, swiped = false) {
 }
 
 /** Toast di sonner come nella web (`richColors`, `closeButton`, `top-center`). */
-export const toast = Object.assign((message: string) => show("normal", message), {
-  success: (message: string) => show("success", message),
-  error: (message: string) => show("error", message),
-  info: (message: string) => show("info", message),
-  warning: (message: string) => show("warning", message),
+export const toast = Object.assign((message: string, options?: ToastOptions) => show("normal", message, options), {
+  success: (message: string, options?: ToastOptions) => show("success", message, options),
+  error: (message: string, options?: ToastOptions) => show("error", message, options),
+  info: (message: string, options?: ToastOptions) => show("info", message, options),
+  warning: (message: string, options?: ToastOptions) => show("warning", message, options),
   dismiss: (id?: number) => (id ? remove(id) : toasts.forEach((x) => remove(x.id))),
 });
 
@@ -65,7 +67,7 @@ function ToastView({ item, index, frontHeight, onHeight }: {
   item: Item; index: number; frontHeight: number; onHeight: (id: number, h: number) => void;
 }) {
   const t = useTheme();
-  const c = S[t.scheme];
+  const c = { ...S[t.scheme], description: t.scheme === "dark" ? "hsl(0, 0%, 91%)" : "#3f3f3f" };
   const colors = item.kind === "normal"
     ? { bg: c.normalBg, border: c.normalBorder, fg: c.normalText }
     : { bg: c[`${item.kind}Bg`], border: c[`${item.kind}Border`], fg: c[`${item.kind}Text`] };
@@ -158,7 +160,29 @@ function ToastView({ item, index, frontHeight, onHeight }: {
               <Txt size={S.fontSize} weight="medium" style={{ color: colors.fg, lineHeight: S.fontSize * 1.5 }}>
                 {item.message}
               </Txt>
+              {item.description ? (
+                // [data-description]: 400, line-height 1.4; con richColors eredita il colore del tipo
+                <Txt size={S.fontSize} style={{ color: item.kind === "normal" ? c.description : colors.fg, lineHeight: S.fontSize * 1.4 }}>
+                  {item.description}
+                </Txt>
+              ) : null}
             </View>
+            {item.action ? (
+              // [data-button]: h24 px8 r4 12px 500, colori normal invertiti anche con richColors
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  item.action!.onClick();
+                  remove(item.id);
+                }}
+                style={{
+                  height: 24, paddingHorizontal: 8, borderRadius: 4, justifyContent: "center",
+                  backgroundColor: c.normalText, marginLeft: "auto",
+                }}
+              >
+                <Txt size={12} weight="medium" style={{ color: c.normalBg }}>{item.action.label}</Txt>
+              </Pressable>
+            ) : null}
           </Animated.View>
           <Pressable
             accessibilityRole="button" accessibilityLabel="Chiudi" hitSlop={12} onPress={() => remove(item.id)}

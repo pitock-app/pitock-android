@@ -140,8 +140,8 @@ export default function Receipts() {
           </Row>
           {preset === "custom" ? (
             <Row>
-              <DateField label="Dal" value={filters.from} clearable onChange={(from) => change({ from })} />
-              <DateField label="Al" value={filters.to} clearable onChange={(to) => change({ to })} />
+              <DateField label="Dal" value={filters.from} onChange={(from) => change({ from })} />
+              <DateField label="Al" value={filters.to} onChange={(to) => change({ to })} />
             </Row>
           ) : null}
           <Row>

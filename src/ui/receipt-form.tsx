@@ -71,7 +71,7 @@ export function ReceiptFormView({
         onChangeText={(merchantName) => set({ merchantName })}
       />
       <DateField
-        label="Data e ora" value={form.day} clearable={editing} onChange={(day) => set({ day })}
+        label="Data e ora" value={form.day} onChange={(day) => set({ day })}
       />
       <Field
         label="Ora (HH:MM, facoltativa)" value={form.time} maxLength={5} placeholder="14:30"

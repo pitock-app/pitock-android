@@ -46,10 +46,14 @@ export const DURATION = {
   colors300: 300,
   /** Toast sonner: ingresso, uscita, impilamento. */
   toast: 400,
+  /** Tooltip recharts: `transform 400ms ease` mentre è attivo. */
+  tooltip: 400,
   /** KpiCards hero e highlights, PeriodPicker slider. */
   enter500: 500,
   /** DashboardSection, .dash-bar. */
   enter700: 700,
+  /** AnimatedNumber (useCountUp): 1 - (1 - p)^3. */
+  count: 900,
   /** .dash-gauge, animate-spin. */
   s1000: 1000,
   /** animate-pulse. */

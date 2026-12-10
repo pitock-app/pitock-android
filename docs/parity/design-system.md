@@ -13,7 +13,10 @@ Token generati, mai scritti a mano:
 | `src/ui/tokens.ts` | generato: colori light/dark, palette Tailwind usata, sonner, raggi, testo, pesi, tracking, ombre, blur, ease, tempi visti, keyframes, z-index, opacità; helper `alpha()`, `em()`, `sp()` |
 | `src/ui/theme.ts` | `useTheme()` = token del tema corrente + alias storici (`bg`, `text`, `muted`, `soft`, …); `RADIUS`; sincronizza il fondo finestra (expo-system-ui) col theme-color |
 | `src/ui/motion.ts` | curve (`BEZIER`, `EASING` per worklet, `CSS_EASING` per le animazioni CSS di Reanimated 4), `DURATION`, `STAGGER`, `animateIn/animateOut`, `PULSE`, `SPIN`, `TRANSITION`, `POPUP_*`, `OVERLAY_*`, `usePresence` |
-| `src/ui/components.tsx` | Txt, Label, Screen, useContentInsets, Card, Button, Input, Field, Tabs, Choice, DateField, Spinner, Skeleton, Loading, ErrorText, ErrorState, ErrorCard, Line, PageHeader, Badge, EmptyState, `ring()` |
+| `src/ui/components.tsx` | Txt, Label, Screen (`variant="auth"`), useContentInsets, Card, Section, Button, Input, Field, Row, Select, Tabs, Choice, DateField, `chromeDateText`, Checkbox, Radio, Progress, Callout, Details, DataTable, Spinner, Skeleton, Loading, ErrorText, ErrorState, ErrorCard, Line, PageHeader, Badge, EmptyState, `ring()` |
+| `src/ui/charts.tsx` | AXIS, `niceTicks` (da `ticks.ts`, testato in `tests/ui-ticks.test.ts`), GridLines, YAxisLabels, XAxisLabels, ChartTooltip, BarList, useCountUp, AnimatedNumber; storici Bars, LineChart, Pie |
+| `src/ui/badges.tsx` | ReceiptStatusBadge, SourceBadge |
+| `src/ui/labels.ts` | etichette di it.ts: CATEGORY_, AVOIDABILITY_, PAYMENT_METHOD_, PROVIDER_, RECEIPT_STATUS_, RECEIPT_SOURCE_, ACCOUNT_KIND_LABEL |
 | `src/ui/dialog.tsx` | Dialog (variant `alert` / `dialog`), DialogFooter, DialogActions |
 | `src/ui/toast.tsx` | `toast()`, `toast.success/error/info/warning/dismiss`, ToastHost (sonner, pila fino a 3) montato nel layout radice |
 | `src/ui/nav.tsx` | Logo, AppHeader (header mobile di AppShell), BottomNav (tabBar) |
@@ -110,16 +113,30 @@ Token generati, mai scritti a mano:
 |---|---|---|
 | `ui/button` (variant default/outline/secondary/ghost/destructive/link, size default/xs/sm/lg/icon*) | `Button` (`variant`, `size`, `brand`, `icon`, `iconRight`, `busy`) | pressed = `translate-y-px` con transizione 150ms; nessun hover/ripple; `h-11` → `style={{ height: 44 }}`; `bg-brand text-brand-foreground` → `brand`; API storica `title`/`kind` = h-11 |
 | `ui/input`, `ui/textarea` | `Input` (`height`, `invalid`, `multiline`) | focus: bordo ring + anello 3px ring/50; invalid: destructive; disabled: opacità .5 e bg input/50 |
-| `ui/label` + `flex flex-col gap-1.5` + `Input h-11` | `Label`, `Field` | |
-| `ui/card` (+ header/title/description/action/content/footer, size sm) | `Card` (`title`, `description`/`hint`, `action`, `footer`, `size`) | |
+| `ui/label` + `components/form/Field` | `Label`, `Field` (`labelSuffix`, `hint`, `error`, `height`, render prop `children(control)`) | gap-1.5; suffisso "(facoltativo)" muted normal a 8 dal label; hint xs muted; errore sm destructive → controllo `invalid`; default Input h-11, auth `height={40}` |
+| righe di campi (`grid grid-cols-2 gap-3`, flex-wrap) | `Row` | Field/DateField figli diretti flex-grow 1 base 100 |
+| `components/form/NativeSelect` e i `<select>` della dashboard | `Select` (`look` form/card/compact/background, `invalid`, `disabled`) | h-11; testo a padding + 4 (menulist Chrome), freccia 9,1×6 tratto 2 a 4,6 dal bordo; lista = `@react-native-picker/picker` `mode="dialog"` trasparente sopra il campo (selettore di sistema come Chrome) |
+| `Input type="date"` / `"datetime-local"` | `DateField` (`mode`, `intrinsic` = w 172, `look="muted"` per PeriodPicker, `label`) | testo Chrome it-IT "gg/mm/aaaa[, --:--]" → "01/12/2026, 16:01"; icona calendar-picker-indicator 15×15 nera (bianca in dark) a 13,3 dal bordo; selettore di sistema con Imposta/Annulla/Cancella (svuota); datetime = data poi ora |
+| `<input type="checkbox">`, `type="radio"` | `Checkbox` (13 default; `size={20} brand`), `Radio` (16, `brand`) | solo disegno, la riga premibile è della schermata; colori catturati: bordo #767676 / dark #858585 su #3b3b3b, accento default #0075ff / dark #99c8ff, segno #fff / dark #3b3b3b; `accent-brand` → segno e anello #3b3b3b; raggio 2, bordo 1, spunta Chromium |
+| `ui/card` (+ header/title/description/action/content/footer, size sm) | `Card` (`title` stringa o nodo, `titleStyle`, `description` stringa o nodo/`hint`, `action`, `footer`, `size`) | AuthCard: `titleStyle={{ ...text.xl, fontWeight: "600" }}` |
+| `bg-card rounded-xl border p-4` (impostazioni) | `Section` (`gap`, `plain`, `danger`) | bordo vero, non ring; `danger` = border-destructive/40 senza fondo |
+| `(auth)/layout` | `Screen variant="auth"` | main min-h viewport (schermo − barre), centrato, gap-8, px-4 py-10, Logo 40, figli max-w-sm (384) |
+| box ambra (ExtractionMeta, ExtractionForm) | `Callout` | border amber-600/40, bg amber-50 / dark amber-950/40, testo amber-900 / amber-100, r10 p12 gap8, triangle-alert 16 mt2 |
+| `<details>` + `<summary>` | `Details` (`size`, `muted`, `weight`, `minHeight`, `gap`) | triangolo del marker Chrome (lato 0,62em, testo a 1,086em); default = "Dati del grafico" sm muted min-h-11 |
+| ChartCard `DataTable` | `DataTable` (`headers`, `rows`, `size`) | th medium py-2 border-b, righe py-1.5 border-b tranne l'ultima, colonne numeriche pl-4 a destra tabular-nums, larghe quanto la cella più larga |
+| dashboard `BarList` | `BarList` (`rows`, `limit` 10, `onSelect`) | riga premibile -mx-2 px-2 py-1 r10 bg-muted/60 alla pressione; barra h-2 min 1% chart-1; "Mostra tutti (N)" ghost sm h-11 |
+| recharts `Tooltip` + `tooltipStyle` | `ChartTooltip` (`point`, `area`, `label`, `items`) | p10, bordo border, r8, 12/18, righe "nome : valore" py4 nel colore serie; +10 dal punto, ribaltato se esce dall'area; transform 400ms ease mentre attivo |
+| recharts XAxis/YAxis/CartesianGrid | `AXIS`, `niceTicks`, `GridLines`, `YAxisLabels`, `XAxisLabels` | tick muted 12, Y largo 56 testo a 48 dy .355em, X a +8 dy .71em, griglia orizzontale border; tacche = getNiceTickValues adaptive di recharts 3.10 |
+| `AnimatedNumber` / `useCountUp` | `AnimatedNumber`, `useCountUp` | 900ms, 1-(1-p)^3, da 0 al primo render, un setState per frame come la web; riduci animazioni → valore finale |
+| `StatusBadge`, `SourceBadge` (receipts) | `ReceiptStatusBadge`, `SourceBadge` | extracted brand circle-check, failed destructive circle-alert, pending_upload outline cloud-upload, uploaded secondary clock, processing secondary spin; camera/file-text/pen-line outline |
 | `ui/badge` | `Badge` (`variant` + `brand`, `icon`, `spin`) | API storica `kind` (default outline) |
-| `ui/tabs` (variant default) | `Tabs` | variant `line` non usata dall'app |
+| `ui/tabs` (variant default) | `Tabs` (`icons`, `full`) | variant `line` non usata dall'app; `full` = AddReceiptTabs: lista h-13 (52) w-full, voci flex-1 h 45 min-h-11 px-2 gap-1.5, icone 16 |
 | Dialog di ChatLauncher | `ChatDialog` (+ `openChat` dalla nav) | a tutto viewport, slide-in-from-left + fade 100ms, X ghost 44 |
 | base-ui `Menu` (UserMenu) | `Menu` (`trigger`, `label`, `items`, `side`, `align`) | sideOffset 6, min-w-52, p-1, rounded-lg, ring + shadow-md, fade + zoom 95% 100ms con origine sull'ancora |
 | `.dash-hero-total`, `.land-gradient-text` | `GradientText` | |
 | `ui/dialog`, `ui/alert-dialog` | `Dialog` (`variant="dialog"` con X / `"alert"`), `DialogFooter`, `DialogActions` | alert: header centrato, footer colonna invertita (azione sopra, Annulla sotto), entrambi h-11 |
 | `ui/skeleton` | `Skeleton` | bg-muted, rounded-md, animate-pulse (nessuno shimmer: `--shimmer-angle` arriva da shadcn/tailwind.css ma non è usato) |
-| `ui/progress` | — | da fare nella schermata che lo usa (track h-1 bg-muted rounded-full, indicatore bg-primary) |
+| `ui/progress`, PlatformQuotaBar | `Progress` (`value` 0-100, `quota` ok/exhausted) | track h-1 bg-muted rounded-full, indicatore bg-primary transition-all 150ms; quota h-2, indicatore rounded-full brand / destructive senza transizione |
 | `Loader2 animate-spin` | `Spinner` | |
 | `(app)/loading.tsx` | `Loading` | skeleton 192×32, 288×16, 2 × h-40 rounded-xl, gap-4 |
 | `layout/PageHeader` | `PageHeader` (`actions`) | il `mb-6` è il `gap` (24) di `Screen` |
@@ -130,7 +147,7 @@ Token generati, mai scritti a mano:
 | `layout/BottomNav` + ChatLauncher bottom | `BottomNav` (tabBar) | assoluta sopra il contenuto; attiva anche sulle sottorotte (`receipt/[id]`, `receipt/edit` → Scontrini; `receipt/manual` → Aggiungi); "Chiedi" apre `ChatDialog` |
 | `AppShell` header sticky | `AppHeader` con `headerTransparent` | il contenuto scorre sotto; `Screen`/`useContentInsets` aggiungono insets.top + 56 dentro la shell (`ShellContext`) |
 | `UserMenu compact`, `ThemeToggle` | `UserMenu`, `ThemeToggle` in `(tabs)/_layout.tsx` | menu con Provider AI / Consumo token / Account |
-| `Toaster` sonner | `toast` / `ToastHost` | pila compressa di sonner (fino a 3, -5% di scala e +14dp ciascuno) |
+| `Toaster` sonner | `toast` / `ToastHost` | pila compressa di sonner (fino a 3, -5% di scala e +14dp ciascuno); opzioni `{ description, action: { label, onClick } }`: descrizione 13 line-height 1.4 (#3f3f3f / dark hsl(0,0%,91%), con richColors il colore del tipo), azione h24 px8 r4 12 medium con colori normal invertiti, chiude il toast |
 
 ## Animazioni
 
@@ -150,7 +167,8 @@ Nessuna spring nella web (niente framer-motion): tutto è CSS con durata ed easi
 | .dash-cell pressed | scale 1.12 | 150ms | 0 | ease | idem |
 | .dash-bar | scaleY 0→1, origine in basso | 700ms | 0 | (0.2, 0.8, 0.2, 1), both | keyframes + `CSS_EASING.dash` |
 | .dash-gauge | stroke-dashoffset 260→0 | 1000ms | 0 | (0.2, 0.8, 0.2, 1), both | Animated SVG props + `EASING.dash` |
-| AnimatedNumber | 0→valore | 900ms | 0 | 1-(1-p)^3 | `withTiming(…, { easing: Easing.out(Easing.cubic) })` |
+| AnimatedNumber | 0→valore | 900ms | 0 | 1-(1-p)^3 | `useCountUp` (requestAnimationFrame come la web, `DURATION.count`) |
+| Tooltip recharts | transform tra due posizioni attive | 400ms | 0 | ease | `ChartTooltip` (`DURATION.tooltip`) |
 | PeriodPicker slider / pillola | left, width, scale, opacity, shadow | 500ms | 0 | (0.32, 0.72, 0, 1) | `CSS_EASING.period` |
 | PeriodPicker colori | colori | 300ms | 0 | (0.4, 0, 0.2, 1) | |
 | Sankey link | stroke-opacity | 200ms | 0 | (0.4, 0, 0.2, 1) | |
