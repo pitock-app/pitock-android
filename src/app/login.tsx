@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
-import { useState } from "react";
-import { Linking, View } from "react-native";
+import { useRef, useState, type ComponentRef } from "react";
+import { Linking, TextInput, View } from "react-native";
 import { Button, Card, ErrorText, Field, Screen, Txt } from "@/ui/components";
 import { tokens } from "@/ui/tokens";
 import { authErrorMessage } from "@/lib/errors";
@@ -19,6 +19,8 @@ export default function Login() {
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const emailRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   const validate = (): { email?: string; password?: string } => ({
     email: EMAIL_RE.test(email.trim()) ? undefined : EMAIL_INVALID,
@@ -29,7 +31,10 @@ export default function Login() {
   const submit = async () => {
     setSubmitted(true);
     setError("");
-    if (Object.values(validate()).some(Boolean)) return;
+    const invalid = validate();
+    // Come react-hook-form: focus sul primo campo con errore.
+    if (invalid.email) return emailRef.current?.focus();
+    if (invalid.password) return passwordRef.current?.focus();
     setBusy(true);
     const res = await supabase.auth.signInWithPassword({ email: email.trim(), password });
     // Come la web: dopo il successo resta disabilitato fino al cambio di pagina.
@@ -48,11 +53,11 @@ export default function Login() {
         <View style={{ gap: 16 }}>
           <View style={{ gap: 16 }}>
             <Field
-              label="Email" height={40} value={email} onChangeText={setEmail} error={errors.email}
+              ref={emailRef} label="Email" height={40} value={email} onChangeText={setEmail} error={errors.email}
               keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email"
             />
             <Field
-              label="Password" height={40} value={password} onChangeText={setPassword} error={errors.password}
+              ref={passwordRef} label="Password" height={40} value={password} onChangeText={setPassword} error={errors.password}
               secureTextEntry autoCapitalize="none" autoComplete="current-password"
               onSubmitEditing={() => void submit()}
             />

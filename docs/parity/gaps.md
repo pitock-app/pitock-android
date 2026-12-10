@@ -72,18 +72,10 @@ Screen variante auth; Card titolo/descrizione ReactNode + Section con border; Fi
 | receipt-detail | refetch ogni 8 min per rinnovare l'URL firmato rimonta il viewer (zoom torna a 1); la web non lo fa | [id].tsx | bassa |
 
 ## Da consolidare nei componenti base (design-system-architect, dopo merge dashboard)
-- Field: inoltrare ref (focus primo campo invalido); Select/DateField focusabili.
-- Badge: varianti piene emerald700/emerald400, destructive (red600 dark), amber400/amber950 (oggi SolidBadge locale in add.tsx).
-- Button: fondo personalizzato / variante ambra, px configurabile (oggi SolidButton locale in add.tsx; save px-6 nel form).
-- Icon: alias "check" = circle-check sbagliato; serve "check" lucide semplice.
-- ReceiptFormView: prop savedAction (azione toast "Apri scontrino") e onChange.
 - needsAiSettings/suggestsOwnKey: codici AI copiati in add.tsx → errors.ts (livello dati, chiedere).
 - Chat: costante cursore recharts #ccc e DURATION grafici → tokens/charts.tsx condivisi.
-- Combobox modello (settings-ai) → componente base se serve altrove.
-- DialogActions: opzione per disabilitare anche "Annulla" durante l'attesa (web: opacità .5).
-- receipt-form.tsx:246: nel form manuale niente icona Save e px 24 (web ManualEntryForm.tsx:84-90); icona solo in edit.
-- icons.tsx:14: togliere alias check→circle-check; verificare settings-ai.tsx:154,172,228 contro la web.
-- Badge prop colors {bg,fg}; Button props colors/px/radius; componente Circle (48 muted + icona 24, già in EmptyState).
+- Combobox modello (settings-ai): resta in settings-ai finché è usato solo lì.
+- Consolidati (refactor base components): Field/Select/DateField ref+focus, Badge/Button colors, Button px/radius, Circle, icona check, ReceiptFormView savedAction/onChange e salva px-6, DialogActions cancelDisabled.
 - Codici AI duplicati in add.tsx:48 e receipt/[id].tsx:24 → needsAiSettings/suggestsOwnKey in src/lib/errors.ts (protetto: chiedere).
 - Dimensione file in coda visibile solo dopo la preparazione: serve size in PickedFile (livello dati, bassa).
 - Dashboard rifiniture (review 8ca7470): evitabilità "su 100" ml-4, gap-x 12, formatNumber, barra h16 r-full segmenti premibili, nota non classificato; evitabilità per mese chip premibili gap4 px10, compact, periodi vuoti; ciambella gap16, righe r-md, bordo 2px; "Senza negozio" in fondo in grigio; previsione media sw1 opacity .6; drag: salto al rilascio da verificare in video; evitabilità senza update ottimistico; colore scorciatoie senza transizione 150ms; quantità "× 2" nel dettaglio; letterali raggi e glow slider.

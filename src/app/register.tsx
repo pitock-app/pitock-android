@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
-import { useState, type ReactNode } from "react";
-import { Linking, Pressable, View } from "react-native";
+import { useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { Keyboard, Linking, Pressable, TextInput, View } from "react-native";
 import { Button, Card, Checkbox, ErrorText, Field, Screen, Txt } from "@/ui/components";
 import { useTheme } from "@/ui/theme";
 import { tokens } from "@/ui/tokens";
@@ -55,6 +55,11 @@ export default function Register() {
   const [sent, setSent] = useState(false);
   const [terms, setTerms] = useState(false);
   const [health, setHealth] = useState(false);
+  const refs = {
+    email: useRef<ComponentRef<typeof TextInput>>(null),
+    password: useRef<ComponentRef<typeof TextInput>>(null),
+    repeat: useRef<ComponentRef<typeof TextInput>>(null),
+  };
 
   const validate = (): Errors => ({
     email: EMAIL_RE.test(email.trim()) ? undefined : EMAIL_INVALID,
@@ -68,7 +73,10 @@ export default function Register() {
   const submit = async () => {
     setSubmitted(true);
     setError("");
-    if (Object.values(validate()).some(Boolean)) return;
+    const invalid = validate();
+    // Come react-hook-form: focus sul primo campo con errore; un consenso (checkbox) chiude solo la tastiera.
+    const first = (["email", "password", "repeat", "terms", "health"] as const).find((k) => invalid[k]);
+    if (first) return first === "terms" || first === "health" ? Keyboard.dismiss() : refs[first].current?.focus();
     setBusy(true);
     const res = await supabase.auth.signUp({
       email: email.trim(),
@@ -104,15 +112,15 @@ export default function Register() {
           ) : (
             <View style={{ gap: 16 }}>
               <Field
-                label="Email" height={40} value={email} onChangeText={setEmail} error={errors.email}
+                ref={refs.email} label="Email" height={40} value={email} onChangeText={setEmail} error={errors.email}
                 keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email"
               />
               <Field
-                label="Password" height={40} value={password} onChangeText={setPassword} error={errors.password}
+                ref={refs.password} label="Password" height={40} value={password} onChangeText={setPassword} error={errors.password}
                 secureTextEntry autoCapitalize="none" autoComplete="new-password"
               />
               <Field
-                label="Conferma password" height={40} value={repeat} onChangeText={setRepeat} error={errors.repeat}
+                ref={refs.repeat} label="Conferma password" height={40} value={repeat} onChangeText={setRepeat} error={errors.repeat}
                 secureTextEntry autoCapitalize="none" autoComplete="new-password"
               />
               <Consent value={terms} onChange={setTerms} error={errors.terms}>

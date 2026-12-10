@@ -11,7 +11,6 @@ const ALIAS = {
   logout: "log-out",
   flask: "flask-conical",
   chevron: "chevron-right",
-  check: "circle-check",
   refresh: "refresh-cw",
   external: "external-link",
   warning: "triangle-alert",

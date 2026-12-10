@@ -67,7 +67,7 @@ function DeleteAccount() {
         {error ? <Txt size="sm" style={{ color: t.destructive }} accessibilityRole="alert">{error}</Txt> : null}
         <DialogActions
           cancel="Annulla" confirm={remove.isPending ? "Eliminazione…" : "Elimina definitivamente"} kind="danger"
-          disabled={remove.isPending} onCancel={() => !remove.isPending && setOpen(false)} onConfirm={() => void submit()}
+          disabled={remove.isPending} cancelDisabled={remove.isPending} onCancel={() => setOpen(false)} onConfirm={() => void submit()}
         />
       </Dialog>
     </>

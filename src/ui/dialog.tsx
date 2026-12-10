@@ -107,16 +107,19 @@ export function DialogFooter({ children }: { children: ReactNode }) {
   );
 }
 
-/** Annulla (outline) sotto, azione sopra, entrambi h-11 a tutta larghezza, come la web. */
+/**
+ * Annulla (outline) sotto, azione sopra, entrambi h-11 a tutta larghezza, come la web.
+ * `cancelDisabled`: `AlertDialogCancel disabled` durante l'attesa (opacità .5), come DeleteAccountDialog.
+ */
 export function DialogActions({
-  cancel = "Annulla", confirm, kind = "primary", busy, disabled, onCancel, onConfirm,
+  cancel = "Annulla", confirm, kind = "primary", busy, disabled, cancelDisabled, onCancel, onConfirm,
 }: {
   cancel?: string; confirm: string; kind?: "primary" | "danger"; busy?: boolean; disabled?: boolean;
-  onCancel: () => void; onConfirm: () => void;
+  cancelDisabled?: boolean; onCancel: () => void; onConfirm: () => void;
 }) {
   return (
     <DialogFooter>
-      <Button variant="outline" style={{ height: 44 }} onPress={onCancel}>{cancel}</Button>
+      <Button variant="outline" style={{ height: 44 }} disabled={cancelDisabled} onPress={onCancel}>{cancel}</Button>
       <Button
         variant={kind === "danger" ? "destructive" : "default"} style={{ height: 44 }}
         busy={busy} disabled={disabled} onPress={onConfirm}

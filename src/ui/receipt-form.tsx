@@ -1,10 +1,10 @@
 import { useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { View } from "react-native";
-import { Button, Callout, DateField, Field, Select, Txt } from "./components";
+import { Button, Callout, DateField, Field, Select, Txt, type Focusable } from "./components";
 import { Icon as LucideIcon } from "./icons";
 import { AVOIDABILITY_LABEL, CATEGORY_LABEL, PAYMENT_METHOD_LABEL } from "./labels";
-import { toast } from "./toast";
+import { toast, type ToastOptions } from "./toast";
 import { useTheme } from "./theme";
 import { alpha, tokens } from "./tokens";
 import { errorMessage } from "@/lib/errors";
@@ -43,10 +43,12 @@ export function BackLink() {
  * Form di scontrino condiviso da correzione (ExtractionForm) e inserimento manuale (ManualEntryForm).
  * Validazione come la web (`validateManualForm`): gli errori compaiono al primo invio e poi si
  * aggiornano a ogni modifica. `onSave` riceve il form e il corpo già validato; se lancia, l'errore
- * compare sotto il pulsante.
+ * compare sotto il pulsante. `savedAction`: azione del toast di salvataggio. `onChange`: modifica
+ * di un campo da parte dell'utente (l'evento `change` del `<form>`: non aggiungere o togliere righe
+ * né "Calcola totale").
  */
 export function ReceiptFormView({
-  initial, onSave, mode = "manual", submitLabel, savedMessage, autoFocus,
+  initial, onSave, mode = "manual", submitLabel, savedMessage, savedAction, onChange, autoFocus,
 }: {
   initial: ReceiptForm;
   onSave: (form: ReceiptForm, input: S["ManualReceiptInput"]) => Promise<ReceiptForm | void>;
@@ -54,6 +56,8 @@ export function ReceiptFormView({
   mode?: "edit" | "manual";
   submitLabel?: string;
   savedMessage?: string;
+  savedAction?: ToastOptions["action"];
+  onChange?: () => void;
   /** Focus sull'Esercente all'apertura (link "Correggi"). */
   autoFocus?: boolean;
 }) {
@@ -63,13 +67,18 @@ export function ReceiptFormView({
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const set = (patch: Partial<ReceiptForm>) => setForm((old) => ({ ...old, ...patch }));
-  const setItem = (index: number, patch: Partial<ItemForm>) =>
+  const update = (patch: Partial<ReceiptForm>) => setForm((old) => ({ ...old, ...patch }));
+  const set = (patch: Partial<ReceiptForm>) => {
+    update(patch);
+    onChange?.();
+  };
+  const setItem = (index: number, patch: Partial<ItemForm>) => {
     setForm((old) => ({ ...old, items: old.items.map((item, i) => (i === index ? { ...item, ...patch } : item)) }));
+    onChange?.();
+  };
 
-  const refs = useRef<Record<string, { focus(): void } | null>>({});
-  // React 19: ref come prop, passa da Field a Input fino al TextInput.
-  const reg = (key: string) => ({ ref: (el: { focus(): void } | null) => { refs.current[key] = el; } }) as object;
+  const refs = useRef<Record<string, Focusable | null>>({});
+  const reg = (key: string) => ({ ref: (el: Focusable | null) => { refs.current[key] = el; } });
   const validation = validateManualForm(form);
   const errors = submitted && !validation.ok ? validation.errors : {};
   const mismatch = formItemsMismatch(form);
@@ -77,15 +86,15 @@ export function ReceiptFormView({
   const computeTotal = () => {
     const total = totalFromItems(form.items);
     if (total === null) return toast.info("Nessuna riga con un importo da sommare.");
-    set({ total: formatAmountInput(total) });
+    update({ total: formatAmountInput(total) });
   };
 
   const save = async () => {
     setSubmitted(true);
     if (!validation.ok) {
-      // Come react-hook-form: focus sul primo campo con errore (Select e DateField non hanno focus).
+      // Come react-hook-form: focus sul primo campo con errore, in ordine di registrazione.
       const order = ["merchantName", "purchasedAt", "total", "currency", "category", "paymentMethod", "merchantVat", "taxTotal", "notes"];
-      const rows = form.items.flatMap((_, i) => ["description", "quantity", "unitPrice", "amount", "vatRate"].map((f) => `items.${i}.${f}`));
+      const rows = form.items.flatMap((_, i) => ["description", "category", "quantity", "unitPrice", "amount", "vatRate"].map((f) => `items.${i}.${f}`));
       const first = [...order, ...rows].find((k) => validation.errors[k] && refs.current[k]);
       if (first) refs.current[first]?.focus();
       return;
@@ -98,7 +107,7 @@ export function ReceiptFormView({
         setForm(next);
         setSubmitted(false);
       }
-      toast.success(savedMessage ?? (edit ? "Modifiche salvate." : "Scontrino salvato."));
+      toast.success(savedMessage ?? (edit ? "Modifiche salvate." : "Scontrino salvato."), { action: savedAction });
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -117,23 +126,23 @@ export function ReceiptFormView({
           autoComplete="organization" onChangeText={(merchantName) => set({ merchantName })}
         />
         <DateField
-          label="Data e ora" mode="datetime" value={dateValue} error={errors.purchasedAt}
+          {...reg("purchasedAt")} label="Data e ora" mode="datetime" value={dateValue} error={errors.purchasedAt}
           onChange={(v) => { const [day = "", time = ""] = v.split("T"); set({ day, time }); }}
         />
         <View style={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }}>
           <Field
-            label="Totale" hint="Usa la virgola per i decimali, es. 12,50." placeholder="0,00" value={form.total}
+            {...reg("total")} label="Totale" hint="Usa la virgola per i decimali, es. 12,50." placeholder="0,00" value={form.total}
             error={errors.total} {...decimal} style={{ flex: 1 }} onChangeText={(total) => set({ total })}
           />
           <Field
-            label="Valuta" value={form.currency} error={errors.currency} maxLength={3} autoCapitalize="characters"
+            {...reg("currency")} label="Valuta" value={form.currency} error={errors.currency} maxLength={3} autoCapitalize="characters"
             autoComplete="off" style={{ width: 96 }} onChangeText={(currency) => set({ currency: currency.toUpperCase() })}
           />
         </View>
         <Field label="Categoria" error={errors.category}>
           {(c) => (
             <Select
-              {...c} value={form.category ?? ""} options={CATEGORY_OPTIONS}
+              {...c} {...reg("category")} value={form.category ?? ""} options={CATEGORY_OPTIONS}
               onChange={(v) => set({ category: (v || null) as ReceiptForm["category"] })}
             />
           )}
@@ -149,7 +158,7 @@ export function ReceiptFormView({
         <Field label="Metodo di pagamento" error={errors.paymentMethod}>
           {(c) => (
             <Select
-              {...c} value={form.paymentMethod ?? ""} options={PAYMENT_OPTIONS}
+              {...c} {...reg("paymentMethod")} value={form.paymentMethod ?? ""} options={PAYMENT_OPTIONS}
               onChange={(v) => set({ paymentMethod: (v || null) as ReceiptForm["paymentMethod"] })}
             />
           )}
@@ -188,7 +197,7 @@ export function ReceiptFormView({
               <Field label="Categoria prodotto" error={errors[`${at}category`]}>
                 {(c) => (
                   <Select
-                    {...c} value={item.category ?? ""} options={ITEM_CATEGORY_OPTIONS}
+                    {...c} {...reg(`${at}category`)} value={item.category ?? ""} options={ITEM_CATEGORY_OPTIONS}
                     onChange={(v) => setItem(i, { category: (v || null) as ItemForm["category"] })}
                   />
                 )}
@@ -220,14 +229,14 @@ export function ReceiptFormView({
               <Button
                 variant="ghost" size="icon" icon="trash" accessibilityLabel={`Rimuovi la riga ${i + 1}`}
                 style={{ width: 44, height: 44, alignSelf: "flex-start" }}
-                onPress={() => set({ items: form.items.filter((_, index) => index !== i) })}
+                onPress={() => update({ items: form.items.filter((_, index) => index !== i) })}
               />
             </View>
           );
         })}
         <Button
             variant="outline" icon="plus" style={{ height: 44, alignSelf: "flex-start" }}
-            onPress={() => set({ items: [...form.items, emptyManualItem()] })}
+            onPress={() => update({ items: [...form.items, emptyManualItem()] })}
           >
             Aggiungi riga
           </Button>
@@ -243,13 +252,14 @@ export function ReceiptFormView({
         <Button variant="outline" icon="calculator" style={{ height: 44 }} onPress={computeTotal}>
           Calcola totale dalle righe
         </Button>
-        <Button brand icon="save" style={{ height: 44 }} disabled={busy} onPress={() => void save()}>
+        {/* h-11 px-6; Save solo in ExtractionForm (ManualEntryForm non ha icona). */}
+        <Button brand icon={edit ? "save" : undefined} px={24} style={{ height: 44 }} disabled={busy} onPress={() => void save()}>
           {busy ? "Salvataggio…" : (submitLabel ?? (edit ? "Salva modifiche" : "Salva scontrino"))}
         </Button>
       </View>
       {error ? (
         <View accessibilityRole="alert" style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <LucideIcon name="triangle-alert" size={16} color={t.destructive} />
+          {edit ? <LucideIcon name="triangle-alert" size={16} color={t.destructive} /> : null}
           <Txt size="sm" tone="danger" style={{ flex: 1 }}>{error}</Txt>
         </View>
       ) : null}

@@ -3,16 +3,16 @@ import { Picker } from "@react-native-picker/picker";
 import { Image } from "expo-image";
 import { NavigationContext, NavigationRouteContext } from "expo-router/react-navigation";
 import {
-  Children, cloneElement, createContext, isValidElement, useContext, useEffect, useRef, useState,
-  type ComponentRef, type ReactNode, type RefObject,
+  Children, cloneElement, createContext, isValidElement, useContext, useEffect, useImperativeHandle, useRef, useState,
+  type ComponentRef, type ReactNode, type Ref, type RefObject,
 } from "react";
 import {
-  KeyboardAvoidingView, Linking, Pressable, RefreshControl, ScrollView, Text, TextInput, View,
+  Keyboard, KeyboardAvoidingView, Linking, Pressable, RefreshControl, ScrollView, Text, TextInput, View,
   type DimensionValue, type StyleProp, type TextInputProps, type TextProps, type TextStyle, type ViewStyle,
 } from "react-native";
 import Animated from "react-native-reanimated";
 import { useSafeAreaFrame, useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Circle, Path, Polyline, Rect } from "react-native-svg";
+import Svg, { Circle as SvgCircle, Path, Polyline, Rect } from "react-native-svg";
 import { errorMessage } from "@/lib/errors";
 import { LEGAL_URL, PRIVACY_URL, TERMS_URL } from "@/lib/legal";
 import { capitalize } from "@/lib/format";
@@ -193,6 +193,37 @@ export function useScrollToTopOnTabPress(ref: RefObject<Scrollable | null>) {
   }, [navigation, route?.key, ref]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
+const ScreenScroll = createContext<RefObject<ComponentRef<typeof ScrollView> | null> | null>(null);
+
+/** Controllo che `ReceiptFormView` e i form portano a fuoco sul primo errore (TextInput o handle). */
+export type Focusable = { focus(): void };
+
+/**
+ * `focus()` dei controlli senza tastiera (Select, DateField), come `element.focus()` della web dopo
+ * un invio con errori: toglie il fuoco al campo di testo (la tastiera si chiude) e, se il controllo
+ * non è tutto visibile nello scroll di `Screen`, lo porta al centro senza animazione. Nessun anello:
+ * dopo un tocco Chrome non mostra `:focus-visible` sui select.
+ */
+function useFocusHandle(ref: Ref<Focusable> | undefined) {
+  const scroll = useContext(ScreenScroll);
+  const self = useRef<ComponentRef<typeof View>>(null);
+  useImperativeHandle(ref, () => ({
+    focus() {
+      Keyboard.dismiss();
+      const sv = scroll?.current;
+      const inner = sv?.getInnerViewRef();
+      const el = self.current;
+      if (!sv || !inner || !el) return;
+      sv.measureInWindow((_x, top, _w, height) =>
+        el.measureInWindow((_x2, y, _w2, h) => {
+          if (y >= top && y + h <= top + height) return;
+          el.measureLayout(inner, (_x3, at) => sv.scrollTo({ y: Math.max(0, at - (height - h) / 2), animated: false }));
+        }));
+    },
+  }), [scroll]);
+  return self;
+}
+
 /**
  * Pagina della web: `<main>` (alto almeno quanto il viewport, come `min-h-dvh`) e SiteFooter
  * sotto, nello stesso scroll. `top`: fuori dalla shell, lascia la barra di stato sopra lo scroll.
@@ -221,35 +252,37 @@ export function Screen({
   };
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: t.background, paddingTop: statusBar }}>
-      <ScrollView
-        ref={scroll}
-        keyboardShouldPersistTaps="handled"
-        overScrollMode="never"
-        refreshControl={
-          onRefresh ? (
-            <RefreshControl
-              refreshing={refreshing} onRefresh={() => void refresh()} progressViewOffset={padding.paddingTop - 24}
-            />
-          ) : undefined
-        }
-      >
-        {variant === "auth" ? (
-          <View
-            style={{
-              gap: 32, alignItems: "center", justifyContent: "center", paddingVertical: 40,
-              paddingLeft: padding.paddingLeft, paddingRight: padding.paddingRight,
-              // dvh della TWA edge-to-edge in basso: lo schermo senza la sola barra di stato
-              minHeight: frame.height - statusBar,
-            }}
-          >
-            <Logo size={40} />
-            <View style={{ width: "100%", maxWidth: 384, gap: 32 }}>{children}</View>
-          </View>
-        ) : (
-          <View style={{ gap, ...padding, minHeight: frame.height - statusBar }}>{children}</View>
-        )}
-        <SiteFooter />
-      </ScrollView>
+      <ScreenScroll.Provider value={scroll}>
+        <ScrollView
+          ref={scroll}
+          keyboardShouldPersistTaps="handled"
+          overScrollMode="never"
+          refreshControl={
+            onRefresh ? (
+              <RefreshControl
+                refreshing={refreshing} onRefresh={() => void refresh()} progressViewOffset={padding.paddingTop - 24}
+              />
+            ) : undefined
+          }
+        >
+          {variant === "auth" ? (
+            <View
+              style={{
+                gap: 32, alignItems: "center", justifyContent: "center", paddingVertical: 40,
+                paddingLeft: padding.paddingLeft, paddingRight: padding.paddingRight,
+                // dvh della TWA edge-to-edge in basso: lo schermo senza la sola barra di stato
+                minHeight: frame.height - statusBar,
+              }}
+            >
+              <Logo size={40} />
+              <View style={{ width: "100%", maxWidth: 384, gap: 32 }}>{children}</View>
+            </View>
+          ) : (
+            <View style={{ gap, ...padding, minHeight: frame.height - statusBar }}>{children}</View>
+          )}
+          <SiteFooter />
+        </ScrollView>
+      </ScreenScroll.Provider>
     </KeyboardAvoidingView>
   );
 }
@@ -390,11 +423,13 @@ const LEGACY: Record<"primary" | "brand" | "secondary" | "danger", { variant: Bu
  * 150ms; niente hover né ripple (touch). Disabled: opacità 0.5. `brand` = classi
  * `bg-brand text-brand-foreground` usate dalla web per le azioni principali.
  * Quasi tutti i pulsanti della web hanno `h-11`: passare `style={{ height: 44 }}`.
+ * `colors` = classi `bg-* text-*` aggiunte a buttonVariants() (es. ambra di "Correggi"), bordo
+ * trasparente; `px` e `radius` = classi `px-*` e `rounded-*` aggiunte alla taglia.
  * API storica: `title` + `kind` (altezza 44).
  */
 export function Button({
-  title, children, icon, iconRight, onPress, variant: v, size = "default", brand: b, kind, busy, disabled,
-  style, textStyle: ts, accessibilityLabel,
+  title, children, icon, iconRight, onPress, variant: v, size = "default", brand: b, kind, colors, px, radius: r,
+  busy, disabled, style, textStyle: ts, accessibilityLabel,
 }: {
   title?: string;
   children?: ReactNode;
@@ -406,6 +441,9 @@ export function Button({
   brand?: boolean;
   /** Storico. */
   kind?: keyof typeof LEGACY;
+  colors?: { bg: string; fg: string };
+  px?: number;
+  radius?: number;
   busy?: boolean;
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -416,8 +454,8 @@ export function Button({
   const [pressed, setPressed] = useState(false);
   const legacy = kind ? LEGACY[kind] : title !== undefined && !v ? LEGACY.primary : undefined;
   const variant = v ?? legacy?.variant ?? "default";
-  const look = buttonLook(t, variant, b ?? legacy?.brand ?? false);
-  const sz = SIZE[size];
+  const look = colors ? { ...colors, border: "transparent" } : buttonLook(t, variant, b ?? legacy?.brand ?? false);
+  const sz = { ...SIZE[size], ...(px === undefined ? null : { px }), ...(r === undefined ? null : { r }) };
   const off = Boolean(busy || disabled);
   const label = title ?? children;
   const iconOf = (name: IconName) => <Icon name={name} size={sz.icon} color={look.fg} />;
@@ -473,8 +511,9 @@ export function Button({
  * `transition-colors` 150ms, l'anello no.
  */
 export function Input({
-  invalid, height = 32, style, inputStyle, onFocus, onBlur, editable = true, multiline, ...props
+  ref, invalid, height = 32, style, inputStyle, onFocus, onBlur, editable = true, multiline, ...props
 }: TextInputProps & {
+  ref?: Ref<ComponentRef<typeof TextInput>>;
   invalid?: boolean;
   /** h-8 di default; la web usa quasi sempre h-11 (44). */
   height?: number;
@@ -500,6 +539,7 @@ export function Input({
       ]}
     >
       <TextInput
+        ref={ref}
         allowFontScaling={false}
         textBreakStrategy="simple"
         placeholderTextColor={t.mutedForeground}
@@ -532,10 +572,12 @@ export type FieldControl = { invalid: boolean; accessibilityLabel: string };
  * `labelSuffix` = span muted font-normal tra parentesi, a 8 dal testo (Label è flex gap-2).
  * Senza `children` il controllo è un Input alto `height` (h-11 = 44 di default, auth h-10 = 40);
  * con `children` (render prop) si usa Select, DateField o un Input personalizzato.
+ * `ref` arriva al TextInput (focus sul primo campo invalido, come react-hook-form).
  */
 export function Field({
-  label, labelSuffix, hint, error, invalid, height = 44, children, style, ...props
+  ref, label, labelSuffix, hint, error, invalid, height = 44, children, style, ...props
 }: Omit<TextInputProps, "style" | "children"> & {
+  ref?: Ref<ComponentRef<typeof TextInput>>;
   label: string;
   labelSuffix?: string;
   hint?: string;
@@ -555,7 +597,7 @@ export function Field({
         ) : null}
       </View>
       {children ? children({ invalid: bad, accessibilityLabel: label }) : (
-        <Input accessibilityLabel={label} height={height} invalid={bad} {...props} />
+        <Input ref={ref} accessibilityLabel={label} height={height} invalid={bad} {...props} />
       )}
       {hint ? <Txt size="xs" tone="muted">{hint}</Txt> : null}
       {error ? <Txt size="sm" tone="danger" accessibilityLiveRegion="polite">{error}</Txt> : null}
@@ -606,10 +648,12 @@ const SelectArrow = ({ color }: { color: string }) => (
  * freccia del menulist); al tocco si apre il selettore di sistema (Picker in modalità dialog,
  * trasparente sopra il campo), come la lista che Chrome apre per i `<select>`.
  * Mostra la prima opzione se `value` non corrisponde a nessuna, come il browser.
+ * `ref.focus()`: vedi useFocusHandle (non apre la lista, come `select.focus()`).
  */
 export function Select<T extends string>({
-  value, options, onChange, look = "form", invalid, disabled, accessibilityLabel, style,
+  ref, value, options, onChange, look = "form", invalid, disabled, accessibilityLabel, style,
 }: {
+  ref?: Ref<Focusable>;
   value: T;
   options: readonly SelectOption<T>[];
   onChange: (value: T) => void;
@@ -626,8 +670,10 @@ export function Select<T extends string>({
   const bg = look === "form" ? (dark ? alpha(t.input, 0.3) : "transparent") : look === "background" ? t.background : t.card;
   // Solo NativeSelect ha aria-invalid (come Input); gli altri select non sono mai invalidi.
   const bad = invalid && look === "form";
+  const self = useFocusHandle(ref);
   return (
     <View
+      ref={self}
       style={[
         {
           height: 44, width: l.width, minWidth: 0, borderWidth: 1, borderRadius: l.r, backgroundColor: bg,
@@ -807,10 +853,12 @@ export const DATE_INTRINSIC_WIDTH = 172;
  * il fuso del telefono: si scambiano solo i campi, mai istanti.
  * `intrinsic`: larghezza 172 (righe flex-wrap della web); altrimenti si stira. `look="muted"`:
  * PeriodPicker (`bg-muted/60 rounded-xl border-transparent`). Con `label` è già dentro un Field.
+ * `ref.focus()`: vedi useFocusHandle (non apre il selettore).
  */
 export function DateField({
-  label, value, onChange, mode = "date", intrinsic, look = "form", invalid, error, accessibilityLabel, style,
+  ref, label, value, onChange, mode = "date", intrinsic, look = "form", invalid, error, accessibilityLabel, style,
 }: {
+  ref?: Ref<Focusable>;
   label?: string;
   accessibilityLabel?: string;
   value: string;
@@ -825,22 +873,22 @@ export function DateField({
   if (label) {
     return (
       <Field label={label} error={error} invalid={invalid} style={style}>
-        {(c) => <DateInput value={value} onChange={onChange} mode={mode} intrinsic={intrinsic} look={look} {...c} />}
+        {(c) => <DateInput ref={ref} value={value} onChange={onChange} mode={mode} intrinsic={intrinsic} look={look} {...c} />}
       </Field>
     );
   }
   return (
     <DateInput
-      value={value} onChange={onChange} mode={mode} intrinsic={intrinsic} look={look} invalid={invalid}
+      ref={ref} value={value} onChange={onChange} mode={mode} intrinsic={intrinsic} look={look} invalid={invalid}
       accessibilityLabel={accessibilityLabel} style={style}
     />
   );
 }
 
 function DateInput({
-  value, onChange, mode, intrinsic, look, invalid, style, accessibilityLabel,
+  ref, value, onChange, mode, intrinsic, look, invalid, style, accessibilityLabel,
 }: {
-  value: string; onChange: (value: string) => void; mode: "date" | "datetime"; intrinsic?: boolean;
+  ref?: Ref<Focusable>; value: string; onChange: (value: string) => void; mode: "date" | "datetime"; intrinsic?: boolean;
   look: "form" | "muted"; invalid?: boolean; style?: StyleProp<ViewStyle>; accessibilityLabel?: string;
 }) {
   const t = useTheme();
@@ -868,8 +916,10 @@ function DateInput({
   const text = chromeDateText(value, mode);
   const muted = look === "muted";
   const border = invalid ? (dark ? alpha(t.destructive, 0.5) : t.destructive) : muted ? "transparent" : t.input;
+  const self = useFocusHandle(ref);
   return (
     <Pressable
+      ref={self}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ? `${accessibilityLabel}: ${text}` : text}
       onPress={open}
@@ -949,9 +999,9 @@ export function Radio({ checked, size = 16, brand = false }: { checked: boolean;
   const r = size / 2;
   return (
     <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-      <Circle cx={r} cy={r} r={r} fill={checked ? c.accent : c.border} />
-      <Circle cx={r} cy={r} r={r - 1} fill={checked ? c.mark : c.fill} />
-      {checked ? <Circle cx={r} cy={r} r={r - size * 0.2} fill={c.accent} /> : null}
+      <SvgCircle cx={r} cy={r} r={r} fill={checked ? c.accent : c.border} />
+      <SvgCircle cx={r} cy={r} r={r - 1} fill={checked ? c.mark : c.fill} />
+      {checked ? <SvgCircle cx={r} cy={r} r={r - size * 0.2} fill={c.accent} /> : null}
     </Svg>
   );
 }
@@ -1158,9 +1208,7 @@ export function ErrorState({
         paddingVertical: 48, gap: 12, alignItems: "center", justifyContent: "center",
       }}
     >
-      <View style={{ width: 48, height: 48, borderRadius: radius.full, backgroundColor: alpha(t.destructive, 0.1), alignItems: "center", justifyContent: "center" }}>
-        <Icon name="triangle-alert" size={24} color={t.destructive} />
-      </View>
+      <Circle icon="triangle-alert" bg={alpha(t.destructive, 0.1)} fg={t.destructive} />
       <Txt size="lg" weight="semibold" accessibilityRole="header" style={{ textAlign: "center" }}>{title}</Txt>
       <Txt size="sm" tone="muted" style={{ textAlign: "center", maxWidth: 384 }}>{description}</Txt>
       {onRetry ? <Button variant="outline" icon="rotate-cw" style={{ height: 44 }} onPress={onRetry}>Riprova</Button> : null}
@@ -1218,13 +1266,15 @@ export type BadgeVariant = "default" | "secondary" | "destructive" | "outline" |
 /**
  * Badge della web: h-5, rounded-4xl, bordo 1 trasparente, px-2 py-0.5, text-xs font-medium,
  * icona 12. `brand` = `bg-brand text-brand-foreground` (StatusBadge "estratto").
+ * `colors` = classi `bg-* text-*` aggiunte (badge pieni della coda), bordo trasparente.
  * API storica: `kind` brand/outline/danger (default outline).
  */
 export function Badge({
-  label, variant, kind = "outline", icon, spin,
+  label, variant, kind = "outline", colors, icon, spin,
 }: {
   label: string;
   variant?: BadgeVariant;
+  colors?: { bg: string; fg: string };
   kind?: "brand" | "outline" | "danger";
   icon?: IconName;
   /** Icona Loader2 animate-spin (stato "in elaborazione"). */
@@ -1232,7 +1282,7 @@ export function Badge({
 }) {
   const t = useTheme();
   const v: BadgeVariant = variant ?? (kind === "danger" ? "destructive" : kind);
-  const look = {
+  const look = colors ? { ...colors, border: "transparent" } : {
     default: { bg: t.primary, fg: t.primaryForeground, border: "transparent" },
     secondary: { bg: t.secondary, fg: t.secondaryForeground, border: "transparent" },
     destructive: { bg: alpha(t.destructive, t.scheme === "dark" ? 0.2 : 0.1), fg: t.destructive, border: "transparent" },
@@ -1255,6 +1305,19 @@ export function Badge({
 }
 
 /**
+ * Cerchio `size-12 rounded-full` con icona `size-6` (EmptyState, ErrorState, FileDropzone):
+ * `bg-muted text-muted-foreground` se non si passano `bg` e `fg`.
+ */
+export function Circle({ icon, bg, fg }: { icon: IconName; bg?: string; fg?: string }) {
+  const t = useTheme();
+  return (
+    <View style={{ width: 48, height: 48, borderRadius: radius.full, backgroundColor: bg ?? t.muted, alignItems: "center", justifyContent: "center" }}>
+      <Icon name={icon} size={24} color={fg ?? t.mutedForeground} />
+    </View>
+  );
+}
+
+/**
  * EmptyState della web: bordo tratteggiato rounded-xl px-6 py-12 gap-3, icona 24 in cerchio
  * bg-muted 48, titolo text-lg semibold, testo muted text-sm max-w-sm, azione.
  */
@@ -1269,11 +1332,7 @@ export function EmptyState({
         paddingHorizontal: 24, paddingVertical: 48, gap: 12, alignItems: "center", justifyContent: "center",
       }}
     >
-      {icon ? (
-        <View style={{ width: 48, height: 48, borderRadius: radius.full, backgroundColor: t.muted, alignItems: "center", justifyContent: "center" }}>
-          <Icon name={icon} size={24} color={t.mutedForeground} />
-        </View>
-      ) : null}
+      {icon ? <Circle icon={icon} /> : null}
       <Txt size="lg" weight="semibold" accessibilityRole="header" style={{ textAlign: "center" }}>{title}</Txt>
       {description ? <Txt size="sm" tone="muted" style={{ textAlign: "center", maxWidth: 384 }}>{description}</Txt> : null}
       {action}

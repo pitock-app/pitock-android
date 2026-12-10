@@ -3,11 +3,11 @@ import * as DocumentPicker from "expo-document-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Image, Linking, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import Animated from "react-native-reanimated";
 import {
-  Badge, Button, Card, ErrorText, PageHeader, Progress, Screen, Tabs, Txt,
+  Badge, Button, Card, Circle, ErrorText, PageHeader, Progress, Screen, Tabs, Txt,
 } from "@/ui/components";
 import { Icon, type IconName } from "@/ui/icons";
 import { CATEGORY_LABEL } from "@/ui/labels";
@@ -77,16 +77,6 @@ function validate(assets: { name: string; mimeType?: string | null; size?: numbe
   return { accepted, rejected };
 }
 
-/** Cerchio bg-muted 48 con icona 24 (FileDropzone). */
-const Circle = ({ icon }: { icon: IconName }) => {
-  const t = useTheme();
-  return (
-    <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: t.muted, alignItems: "center", justifyContent: "center" }}>
-      <Icon name={icon} size={24} color={t.mutedForeground} />
-    </View>
-  );
-};
-
 /** Immagine locale a proporzioni naturali, alta al più `height` e larga al più `maxWidth`. */
 function Photo({ uri, height, maxWidth, style }: { uri: string; height: number; maxWidth: number; style: object }) {
   const [ratio, setRatio] = useState(0.75);
@@ -100,29 +90,6 @@ function Photo({ uri, height, maxWidth, style }: { uri: string; height: number; 
 const OutlineButton = ({ icon, label, onPress, disabled }: { icon: IconName; label: string; onPress: () => void; disabled?: boolean }) => (
   <Button variant="outline" icon={icon} style={{ height: 44 }} onPress={onPress} disabled={disabled}>{label}</Button>
 );
-
-/** Pulsante h-11 con fondo ambra: `Button` non ha fondi personalizzati. Stessa struttura di `Button`. */
-function SolidButton({ icon, label, bg, fg, onPress, px = 20 }: {
-  icon: IconName; label: string; bg: string; fg: string; onPress: () => void; px?: number;
-}) {
-  const [pressed, setPressed] = useState(false);
-  return (
-    <Pressable
-      accessibilityRole="button" onPress={onPress} onPressIn={() => setPressed(true)} onPressOut={() => setPressed(false)}
-      style={{ height: 44 }}
-    >
-      <Animated.View
-        style={[{
-          flex: 1, margin: 1, borderRadius: radius.lg - 1, backgroundColor: bg, paddingHorizontal: px, flexDirection: "row",
-          gap: 6, alignItems: "center", justifyContent: "center", transform: [{ translateY: pressed ? 1 : 0 }],
-        }, TRANSITION.all]}
-      >
-        <Icon name={icon} size={16} color={fg} />
-        <Txt size="sm" weight="medium" numberOfLines={1} style={{ color: fg }}>{label}</Txt>
-      </Animated.View>
-    </Pressable>
-  );
-}
 
 // ---------------------------------------------------------------- tab Foto
 
@@ -258,17 +225,13 @@ function CameraTab() {
   return (
     <View style={{ alignItems: "center", gap: 16, paddingVertical: 24 }}>
       {strip}
-      <Pressable
-        accessibilityRole="button" onPress={shoot}
-        style={({ pressed }) => ({
-          width: "100%", maxWidth: 320, height: 64, borderRadius: radius["2xl"], backgroundColor: t.brand,
-          flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center",
-          transform: [{ translateY: pressed ? 1 : 0 }],
-        })}
-      >
-        <Icon name="camera" size={24} color={t.brandForeground} />
-        <Txt size="lg" weight="medium" style={{ color: t.brandForeground }}>Scatta foto</Txt>
-      </Pressable>
+      {/* h-16 w-full max-w-xs gap-2 rounded-2xl text-lg, icona size-6 */}
+      <Button brand radius={radius["2xl"]} style={{ width: "100%", maxWidth: 320, height: 64 }} onPress={shoot}>
+        <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+          <Icon name="camera" size={24} color={t.brandForeground} />
+          <Txt size="lg" weight="medium" style={{ color: t.brandForeground }}>Scatta foto</Txt>
+        </View>
+      </Button>
       <Txt size="sm" tone="muted">Si apre la fotocamera del telefono.</Txt>
       <Txt size="sm" tone="muted">oppure carica una foto dal dispositivo</Txt>
       <OutlineButton icon="image-up" label="Carica una foto" onPress={pickFromDevice} />
@@ -355,14 +318,20 @@ function ManualTab() {
   const client = useQueryClient();
   const [initial] = useState(() => manualFormDefaults());
   const [savedId, setSavedId] = useState<string | null>(null);
+  // L'azione del toast apre lo scontrino appena salvato anche se la riga sotto è già sparita.
+  const lastId = useRef<string | null>(null);
+  const openReceipt = (id: string) => router.push({ pathname: "/receipt/[id]", params: { id } });
   return (
     <View style={{ gap: 24 }}>
       <ReceiptFormView
         mode="manual" initial={initial} submitLabel="Salva scontrino" savedMessage="Scontrino salvato."
+        savedAction={{ label: "Apri scontrino", onClick: () => lastId.current && openReceipt(lastId.current) }}
+        onChange={() => setSavedId(null)}
         onSave={async (_form, input) => {
           setSavedId(null);
           const created = await unwrap(api.POST("/v1/receipts/manual", { body: input }));
           void client.invalidateQueries();
+          lastId.current = created.receipt.id;
           setSavedId(created.receipt.id);
           return manualFormDefaults();
         }}
@@ -371,12 +340,7 @@ function ManualTab() {
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
           <Icon name="circle-check" size={16} color={t.brand} />
           <Txt size="sm">Scontrino salvato.</Txt>
-          <Button
-            variant="outline" style={{ height: 44 }}
-            onPress={() => router.push({ pathname: "/receipt/[id]", params: { id: savedId } })}
-          >
-            Apri scontrino
-          </Button>
+          <Button variant="outline" style={{ height: 44 }} onPress={() => openReceipt(savedId)}>Apri scontrino</Button>
         </View>
       ) : null}
     </View>
@@ -385,28 +349,13 @@ function ManualTab() {
 
 // ---------------------------------------------------------------- coda
 
-/** Badge pieni della coda (Pronto, Errore, Da controllare): `Badge` non ha questi fondi. */
-function SolidBadge({ label, icon, bg, fg }: { label: string; icon: IconName; bg: string; fg: string }) {
-  return (
-    <View
-      style={{
-        flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", justifyContent: "center", height: 20, borderRadius: radius["4xl"],
-        borderWidth: 1, borderColor: "transparent", overflow: "hidden", paddingHorizontal: 8, paddingVertical: 2, backgroundColor: bg,
-      }}
-    >
-      <Icon name={icon} size={12} color={fg} />
-      <Txt size="xs" weight="medium" numberOfLines={1} style={{ color: fg }}>{label}</Txt>
-    </View>
-  );
-}
-
 function StatusBadge({ item, outcome, t }: { item: QueueItem; outcome: QueueOutcome; t: Theme }) {
   const p = tokens.palette;
   const dark = t.scheme === "dark";
-  if (outcome === "attention") return <SolidBadge icon="triangle-alert" label="Da controllare" bg={p.amber400} fg={p.amber950} />;
+  if (outcome === "attention") return <Badge icon="triangle-alert" label="Da controllare" colors={{ bg: p.amber400, fg: p.amber950 }} />;
   switch (item.status) {
-    case "done": return <SolidBadge icon="circle-check" label={STATUS.done} bg={dark ? p.emerald400 : p.emerald700} fg={dark ? p.emerald950 : "#ffffff"} />;
-    case "failed": return <SolidBadge icon="flag" label={STATUS.failed} bg={dark ? p.red600 : t.destructive} fg="#ffffff" />;
+    case "done": return <Badge icon="circle-check" label={STATUS.done} colors={{ bg: dark ? p.emerald400 : p.emerald700, fg: dark ? p.emerald950 : "#ffffff" }} />;
+    case "failed": return <Badge icon="flag" label={STATUS.failed} colors={{ bg: dark ? p.red600 : t.destructive, fg: "#ffffff" }} />;
     case "duplicate": return <Badge variant="outline" icon="copy" label={STATUS.duplicate} />;
     default: return <Badge variant="secondary" spin label={STATUS[item.status]} />;
   }
@@ -498,7 +447,9 @@ function QueueCard({ item, removing, onRemove }: { item: QueueItem; removing: bo
           <View style={{ flexDirection: "row", gap: 8 }}>
             <OutlineButton icon="external-link" label="Apri" onPress={() => open(receiptId)} />
             {attention ? (
-              <SolidButton icon="pencil" label="Correggi" bg={p.amber400} fg={p.amber950} px={10} onPress={() => open(receiptId, true)} />
+              <Button icon="pencil" colors={{ bg: p.amber400, fg: p.amber950 }} style={{ height: 44 }} onPress={() => open(receiptId, true)}>
+                Correggi
+              </Button>
             ) : (
               <OutlineButton icon="pencil" label="Correggi" onPress={() => open(receiptId, true)} />
             )}
