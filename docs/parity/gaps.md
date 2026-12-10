@@ -30,7 +30,7 @@ Ondata 1 (in corso): auth+shell, dashboard, receipts, receipt-detail+edit. Ondat
 
 - Chiave API: secureTextEntry al posto di -webkit-text-security (pallini equivalenti).
 - Export JSON: foglio di condivisione Android al posto del download diretto (stesso nome file, mime, endpoint).
-- Dashboard: stato "Aggiungi il tuo primo scontrino" assente (nessuna API in lib per il conteggio di sempre); mostra sempre "Nessuna spesa nel periodo".
+- Dashboard: blur di picker e hero non riprodotti (sotto c'è sfondo uniforme: nessun pixel diverso); colori calendario con mix oklab approssimato sul composito della card (reviewer: accettabile).
 
 - Foto in più pezzi: Android li unisce in PDF nella coda (livello dati); la web li cuce in un unico JPEG con stato "Unione delle foto…".
 
@@ -84,3 +84,4 @@ Screen variante auth; Card titolo/descrizione ReactNode + Section con border; Fi
 - Badge prop colors {bg,fg}; Button props colors/px/radius; componente Circle (48 muted + icona 24, già in EmptyState).
 - Codici AI duplicati in add.tsx:48 e receipt/[id].tsx:24 → needsAiSettings/suggestsOwnKey in src/lib/errors.ts (protetto: chiedere).
 - Dimensione file in coda visibile solo dopo la preparazione: serve size in PickedFile (livello dati, bassa).
+- Dashboard rifiniture (review 8ca7470): evitabilità "su 100" ml-4, gap-x 12, formatNumber, barra h16 r-full segmenti premibili, nota non classificato; evitabilità per mese chip premibili gap4 px10, compact, periodi vuoti; ciambella gap16, righe r-md, bordo 2px; "Senza negozio" in fondo in grigio; previsione media sw1 opacity .6; drag: salto al rilascio da verificare in video; evitabilità senza update ottimistico; colore scorciatoie senza transizione 150ms; quantità "× 2" nel dettaglio; letterali raggi e glow slider.
