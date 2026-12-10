@@ -52,10 +52,10 @@ Dettaglio riga per riga (differenze, causa file:riga, correzione esatta): `docs/
 | reconciliation | src/app/(tabs)/accounts.tsx, src/ui/flow.tsx | 6 / 4 / 0 | Select, DateField, toast description, DataTable/details | merged, attesa verifica visiva (contenitore Sankey dipende da ChartCard dashboard) |
 | add (foto, file, coda) | src/app/(tabs)/add.tsx | 6 / 0 / 0 | Tabs, Progress; stati coda in src/lib/upload-queue.ts (dati) | aperto |
 | add-manuale | add.tsx (inline), manual.tsx → redirect | 5 / 0 / 0 | receipt-form condiviso col dettaglio; validazione (dati?) | aperto |
-| settings (nav) | src/ui/settings-shell.tsx | 1 / 0 / 0 | — | aperto |
-| settings-ai | src/app/(tabs)/settings-ai.tsx | 3 / 2 / 0 | Radio/Checkbox Chrome, Select, Section | aperto |
-| settings-usage | src/app/(tabs)/settings-usage.tsx | 2 / 1 / 0 | Select, Section; usage-period.ts (sync-web-lib, dati) | aperto |
-| settings-account | src/app/(tabs)/settings-account.tsx | 2 / 0 / 0 | Section, Dialog; expo-sharing per export | aperto |
+| settings (nav) | src/ui/settings-shell.tsx | 1 / 0 / 0 | — | merged, attesa verifica visiva |
+| settings-ai | src/app/(tabs)/settings-ai.tsx | 3 / 2 / 0 | Radio/Checkbox Chrome, Select, Section | merged, attesa verifica visiva |
+| settings-usage | src/app/(tabs)/settings-usage.tsx | 2 / 1 / 0 | Select, Section; usage-period.ts (sync-web-lib, dati) | merged, attesa verifica visiva |
+| settings-account | src/app/(tabs)/settings-account.tsx | 2 / 0 / 0 | Section, Dialog; expo-sharing per export | merged, attesa verifica visiva |
 
 ## Prerequisito fase 4: componenti base mancanti (design-system-architect)
 Screen variante auth; Card titolo/descrizione ReactNode + Section con border; Field (height, labelSuffix, hint, error); Select; DateField/datetime stile Chrome; Tabs pieni con icone; Checkbox/Radio Chrome; toast description+action; Progress + barra quota; DataTable + Details; BarList, ChartTooltip, assi comuni, AnimatedNumber; badge stato/sorgente ed etichette web in src/ui.
