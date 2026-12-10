@@ -73,4 +73,4 @@ Tutto va in `docs/parity/`:
 
 ## Worktree
 
-`screen-implementer` lavora in un worktree git. Lì `node_modules` e `.env.local` non esistono: se mancano, collegarli con un symlink dal repo principale prima del type check. Mai committare i symlink.
+`screen-implementer` lavora in un worktree git. Lì `node_modules` e `.env.local` non esistono: se mancano, collegarli con un symlink dal repo principale prima del type check. Mai committare i symlink. Nel worktree usare `npx tsc --noEmit` e `npx vitest run --dir tests`, non `pnpm typecheck`/`pnpm test`: pnpm 12 esegue un install prima dello script e, attraverso il symlink, modifica il `node_modules` del repo principale.

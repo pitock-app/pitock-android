@@ -1,6 +1,8 @@
 # Stato parità (condiviso)
 
-Fase corrente: 4 — prerequisiti: livello dati (a-e) e componenti base in corso.
+Fase corrente: 4 — implementazione. Livello dati (e3fbcb8..2ce672b, review ok) e componenti base (7567e46, review ok) su main; eccezioni protette chiuse (056ccd0).
+
+Ondata 1 (in corso): auth+shell, dashboard, receipts, receipt-detail+edit. Ondata 2: chat, reconciliation, settings*, add+manuale (dopo receipt-form).
 
 ## Decisioni utente (2026-12-10)
 - Approvate modifiche al livello dati: (a) sync-web-lib.sh + calcoli dashboard e periodi consumo, (b) stati coda upload, (c) testi errori auth, (d) validazione form e quadratura, (e) GET /v1/me. Eccezioni temporanee in protected-paths.txt, da rimuovere a fine fase 4.
@@ -29,14 +31,14 @@ Dettaglio riga per riga (differenze, causa file:riga, correzione esatta): `docs/
 
 | Schermata | Android | Gap alta / media / bassa | Dipende da | Esito |
 |---|---|---|---|---|
-| login | src/app/login.tsx | 5 / 4 / 0 | Screen auth, Field height/error; testi errore in src/lib/errors.ts (protetto) | aperto |
-| register | src/app/register.tsx | 7 / 5 / 0 | Screen auth, Checkbox Chrome (stato selezionato da catturare) | aperto |
-| auth callback | src/app/auth/callback.tsx | 0 / 0 / 1 | — | aperto |
-| shell / user menu | src/app/(tabs)/_layout.tsx | 0 / 0 / 2 | hook GET /v1/me (dati) | aperto |
-| dashboard | src/app/(tabs)/index.tsx, src/ui/dash.tsx, charts.tsx | 16 / 12 / 3 | Select, DateField, BarList, ChartTooltip, DataTable, AnimatedNumber; calcoli web in src/lib/shared (dati) | aperto |
+| login | src/app/login.tsx | 5 / 4 / 0 | Screen auth, Field height/error; testi errore in src/lib/errors.ts (protetto) | in corso (ondata 1) |
+| register | src/app/register.tsx | 7 / 5 / 0 | Screen auth, Checkbox Chrome (stato selezionato da catturare) | in corso (ondata 1) |
+| auth callback | src/app/auth/callback.tsx | 0 / 0 / 1 | — | in corso (ondata 1) |
+| shell / user menu | src/app/(tabs)/_layout.tsx | 0 / 0 / 2 | hook GET /v1/me (dati) | in corso (ondata 1) |
+| dashboard | src/app/(tabs)/index.tsx, src/ui/dash.tsx, charts.tsx | 16 / 12 / 3 | Select, DateField, BarList, ChartTooltip, DataTable, AnimatedNumber; calcoli web in src/lib/shared (dati) | in corso (ondata 1) |
 | chat | src/ui/chat-panel.tsx | 5 / 3 / 0 | Input multiline, DataTable | aperto |
-| receipts | src/app/(tabs)/receipts.tsx | 7 / 5 / 1 | Select, DateField, StatusBadge/SourceBadge | aperto |
-| receipt-detail (+ edit inline) | src/app/(tabs)/receipt/[id].tsx, edit.tsx, src/ui/receipt-form.tsx | 15 / 5 / 0 | Select, Field, DateField datetime, Dialog; validazione (dati?) | aperto |
+| receipts | src/app/(tabs)/receipts.tsx | 7 / 5 / 1 | Select, DateField, StatusBadge/SourceBadge | in corso (ondata 1) |
+| receipt-detail (+ edit inline) | src/app/(tabs)/receipt/[id].tsx, edit.tsx, src/ui/receipt-form.tsx | 15 / 5 / 0 | Select, Field, DateField datetime, Dialog; validazione (dati?) | in corso (ondata 1) |
 | reconciliation | src/app/(tabs)/accounts.tsx, src/ui/flow.tsx | 6 / 4 / 0 | Select, DateField, toast description, DataTable/details | aperto |
 | add (foto, file, coda) | src/app/(tabs)/add.tsx | 6 / 0 / 0 | Tabs, Progress; stati coda in src/lib/upload-queue.ts (dati) | aperto |
 | add-manuale | add.tsx (inline), manual.tsx → redirect | 5 / 0 / 0 | receipt-form condiviso col dettaglio; validazione (dati?) | aperto |
