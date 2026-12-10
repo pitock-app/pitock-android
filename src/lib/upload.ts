@@ -46,14 +46,16 @@ async function prepare(uris: string[]): Promise<{ bytes: Uint8Array; mimeType: M
       const jpeg = await toJpeg(uri, 3000);
       return { bytes: jpeg.bytes, mimeType: "image/jpeg" };
     } catch {
-      throw new ApiError("UNSUPPORTED_FILE_TYPE", 415, "Formato non supportato");
+      throw new ApiError("PREPARE_FAILED", 0, "Formato non supportato");
     }
   }
   return { bytes, mimeType };
 }
 
 export interface UploadHooks {
-  /** Scontrino creato sul server, prima di caricare il file. */
+  /** Fase in corso, come gli stati della coda della web; "uploading" arriva con onTarget. */
+  onStep?(step: "preparing" | "hashing" | "requesting" | "completing"): void;
+  /** Scontrino creato sul server: inizia il caricamento del file. */
   onTarget?(target: { receiptId: string; sizeBytes: number }): void;
   /** Avanzamento dell'upload, 0–1. */
   onProgress?(progress: number): void;
@@ -61,12 +63,15 @@ export interface UploadHooks {
 
 /** Carica un file e avvia l'estrazione. Restituisce l'id dello scontrino. */
 export async function uploadReceipt(picked: PickedFile, hooks: UploadHooks = {}): Promise<string> {
+  hooks.onStep?.("preparing");
   const { bytes, mimeType } = await prepare(picked.uris);
   if (bytes.length > MAX_UPLOAD_BYTES) throw new ApiError("FILE_TOO_LARGE", 413, "File troppo grande");
 
   const body = bytes.slice().buffer as ArrayBuffer;
+  hooks.onStep?.("hashing");
   const sha256 = toHex(await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, body));
   const name = picked.name?.trim().slice(0, 255);
+  hooks.onStep?.("requesting");
   const target = await unwrap(
     api.POST("/v1/receipts/upload-url", {
       body: {
@@ -85,9 +90,10 @@ export async function uploadReceipt(picked: PickedFile, hooks: UploadHooks = {})
   const { error } = await supabase.storage
     .from("receipts")
     .uploadToSignedUrl(target.path, target.token, body, { contentType: mimeType });
-  if (error) throw new ApiError("UPLOAD_MISSING", 0, error.message);
+  if (error) throw new ApiError("UPLOAD_FAILED", 0, error.message);
   hooks.onProgress?.(1);
 
+  hooks.onStep?.("completing");
   await unwrap(
     api.POST("/v1/receipts/{id}/complete", { params: { path: { id: target.receiptId } } }),
   );

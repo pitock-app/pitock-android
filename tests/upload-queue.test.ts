@@ -13,11 +13,21 @@ const detail = (status: string, extraction?: object, items: { amount: number | n
   ({ receipt: { status, errorCode: status === "failed" ? "NOT_A_RECEIPT" : null }, extraction, items }) as never;
 const extraction = { merchantName: "Bar", purchasedAt: "2026-11-30T10:00:00Z", total: 3.5, currency: "EUR", category: "ristorazione", confidence: 0.9 };
 
+let steps: string[] = [];
 function setup(overrides: Partial<Deps> = {}) {
+  steps = [];
   const deps: Deps = {
     upload: vi.fn(async (_file, hooks) => {
+      steps.push(queue.getItems()[0]!.status);
+      for (const step of ["preparing", "hashing", "requesting"] as const) {
+        hooks.onStep?.(step);
+        steps.push(queue.getItems()[0]!.status);
+      }
       hooks.onTarget?.({ receiptId: "r1", sizeBytes: 1234 });
+      steps.push(queue.getItems()[0]!.status);
       hooks.onProgress?.(1);
+      hooks.onStep?.("completing");
+      steps.push(queue.getItems()[0]!.status);
       return "r1";
     }),
     getReceipt: vi.fn(async () => detail("extracted", extraction, [{ amount: 3.5 }])),
@@ -25,17 +35,18 @@ function setup(overrides: Partial<Deps> = {}) {
     deleteReceipt: vi.fn(async () => undefined),
     ...overrides,
   };
-  return { deps, queue: createUploadQueue(deps, { pollIntervalMs: 10, pollTimeoutMs: 50 }) };
+  const queue = createUploadQueue(deps, { pollIntervalMs: 10, pollTimeoutMs: 50 });
+  return { deps, queue };
 }
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe("coda di upload", () => {
-  it("queued → uploading → processing → done con il risultato", async () => {
+  it("passa per le fasi della web fino a done con il risultato", async () => {
     const { queue } = setup();
-    const [id] = queue.add([file]);
-    expect(queue.getItems()[0]).toMatchObject({ id, status: "uploading", progress: 1, sizeBytes: 1234 });
+    queue.add([file]);
+    expect(steps).toEqual(["preparing", "preparing", "hashing", "requesting", "uploading", "completing"]);
     await vi.advanceTimersByTimeAsync(0);
     expect(queue.getItems()[0]).toMatchObject({ status: "processing", receiptId: "r1", sizeBytes: 1234, progress: null });
     await vi.advanceTimersByTimeAsync(10);
@@ -45,20 +56,26 @@ describe("coda di upload", () => {
     });
   });
 
-  it("duplicato con duplicateOf", async () => {
-    const { queue } = setup({
-      upload: vi.fn(async () => {
+  it("duplicato con duplicateOf solo durante requesting", async () => {
+    const duplicate = (step?: "requesting") =>
+      vi.fn(async (_file, hooks) => {
+        if (step) ["hashing", step].forEach((s) => hooks.onStep?.(s as never));
         throw new ApiError("DUPLICATE", 409, "dup", "r0");
-      }),
-    });
+      });
+    let { queue } = setup({ upload: duplicate("requesting") });
     queue.add([file]);
     await vi.advanceTimersByTimeAsync(0);
     expect(queue.getItems()[0]).toMatchObject({ status: "duplicate", duplicateOf: "r0" });
+    ({ queue } = setup({ upload: duplicate() }));
+    queue.add([file]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(queue.getItems()[0]).toMatchObject({ status: "failed", errorCode: "DUPLICATE" });
   });
 
   it("errore di upload, poi Riprova ricomincia", async () => {
-    const upload = vi.fn().mockRejectedValueOnce(new ApiError("NETWORK", 0, "x")).mockResolvedValue("r1");
-    const { queue } = setup({ upload });
+    const { queue, deps } = setup();
+    const upload = vi.mocked(deps.upload);
+    upload.mockRejectedValueOnce(new ApiError("NETWORK", 0, "x"));
     const [id] = queue.add([file]);
     await vi.advanceTimersByTimeAsync(0);
     expect(queue.getItems()[0]).toMatchObject({ status: "failed", errorCode: "NETWORK", failedStep: "upload" });

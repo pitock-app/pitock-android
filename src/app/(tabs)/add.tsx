@@ -10,15 +10,19 @@ import { Icon, type IconName } from "@/ui/icons";
 import { useTheme } from "@/ui/theme";
 import { clearShared, useShared } from "@/lib/share-intent";
 import { uploadQueue, useUploadQueue } from "@/lib/upload-queue";
-import { extractionErrorMessage } from "@/lib/errors";
+import { queueErrorMessage } from "@/lib/errors";
 
 const STATUS = {
-  queued: "In attesa",
-  uploading: "Caricamento…",
+  queued: "In coda",
+  preparing: "Preparazione",
+  hashing: "Controllo",
+  requesting: "Preparazione caricamento",
+  uploading: "Caricamento",
+  completing: "Conferma",
   processing: "In elaborazione",
   done: "Pronto",
-  duplicate: "Già caricato",
-  failed: "Non riuscito",
+  failed: "Errore",
+  duplicate: "Duplicato",
 } as const;
 
 const MODES = ["camera", "file", "manual"] as const;
@@ -245,7 +249,7 @@ export default function Add() {
             <Card key={q.id}>
               <Line
                 title={q.file.name ?? (q.file.uris.length > 1 ? "Foto in più parti" : "Foto")}
-                detail={q.errorCode ? extractionErrorMessage(q.errorCode) : STATUS[q.status]}
+                detail={q.errorCode ? queueErrorMessage(q.errorCode) : STATUS[q.status]}
                 onPress={
                   q.receiptId
                     ? () =>

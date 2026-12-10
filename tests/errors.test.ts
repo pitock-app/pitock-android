@@ -14,3 +14,13 @@ describe("authErrorMessage", () => {
     );
   });
 });
+
+describe("queueErrorMessage", () => {
+  it("prima gli errori della coda, poi quelli API, poi il generico", async () => {
+    const { queueErrorMessage } = await import("@/lib/errors");
+    expect(queueErrorMessage("UPLOAD_FAILED")).toBe("Caricamento del file non riuscito. Riprova.");
+    expect(queueErrorMessage("NOT_A_RECEIPT")).toBe("Non sembra uno scontrino.");
+    expect(queueErrorMessage("boh")).toBe("Si è verificato un errore imprevisto.");
+    expect(queueErrorMessage(undefined)).toBe("Si è verificato un errore imprevisto.");
+  });
+});

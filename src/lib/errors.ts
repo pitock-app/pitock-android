@@ -81,3 +81,49 @@ export function authErrorMessage(err: { code?: string; status?: number }): strin
   if (err.status === 429) return "Troppi tentativi. Riprova tra qualche minuto.";
   return "Non è stato possibile completare l'operazione. Riprova.";
 }
+
+/** Testi di pitock-web it.capture.errors e it.apiErrors, per la coda di upload. */
+const CAPTURE_MESSAGES: Record<string, string> = {
+  PREPARE_FAILED: "Non è stato possibile leggere il file. Prova con un altro formato.",
+  FILE_TYPE_NOT_ACCEPTED: "Tipo di file non ammesso: usa JPG, PNG, WebP, HEIC o PDF.",
+  UPLOAD_FAILED: "Caricamento del file non riuscito. Riprova.",
+  STORAGE_NOT_CONFIGURED: "Il caricamento dei file non è configurato.",
+  PROCESSING_TIMEOUT:
+    "L'elaborazione sta richiedendo più del previsto. Riprova più tardi o apri lo scontrino.",
+  DELETE_FAILED: "Non è stato possibile eliminare lo scontrino.",
+};
+const WEB_API_MESSAGES: Record<string, string> = {
+  UNAUTHORIZED: "La sessione è scaduta. Accedi di nuovo.",
+  FORBIDDEN: "Non hai i permessi per questa operazione.",
+  NOT_FOUND: "Elemento non trovato.",
+  VALIDATION_ERROR: "Alcuni dati non sono validi. Controlla i campi e riprova.",
+  DUPLICATE: "Questo scontrino è già stato caricato.",
+  RATE_LIMITED: "Troppe richieste. Riprova tra qualche istante.",
+  NOT_A_RECEIPT: "Non sembra uno scontrino.",
+  USER_KEY_MISSING: "Non hai ancora inserito la tua chiave API.",
+  USER_KEY_INVALID: "La tua chiave API non è valida.",
+  USER_KEY_QUOTA: "La tua chiave API ha esaurito il credito o la quota.",
+  PLATFORM_QUOTA_EXCEEDED:
+    "Hai esaurito gli scontrini gratuiti di questo mese. Inserisci una tua chiave API per continuare.",
+  UNSUPPORTED_FILE_TYPE: "Tipo di file non supportato dal modello scelto.",
+  INVALID_OUTPUT: "Non siamo riusciti a leggere lo scontrino. Riprova.",
+  AI_NOT_CONFIGURED: "La lettura automatica non è configurata. Inserisci una tua chiave API.",
+  LLM_UNAVAILABLE: "Il servizio di lettura non è disponibile in questo momento. Riprova tra poco.",
+  FILE_UNAVAILABLE: "Il file dello scontrino non è più disponibile. Caricalo di nuovo.",
+  TIMEOUT: "La lettura ha richiesto troppo tempo. Rilancia l'estrazione.",
+  FILE_TOO_LARGE: "Il file è troppo grande (massimo 10 MB).",
+  UPLOAD_MISSING: "Il file non risulta caricato. Riprova.",
+  UPLOAD_MISMATCH: "Il file caricato non corrisponde a quello dichiarato. Riprova.",
+  INVALID_STATE: "Operazione non possibile nello stato attuale dello scontrino.",
+  SERVICE_UNAVAILABLE: "Servizio momentaneamente non disponibile. Riprova tra poco.",
+  NETWORK_ERROR: "Impossibile contattare il server. Controlla la connessione.",
+  // client.ts usa NETWORK dove la web usa NETWORK_ERROR.
+  NETWORK: "Impossibile contattare il server. Controlla la connessione.",
+  INTERNAL: "Errore del server. Riprova tra poco.",
+  PROVIDER_UNAVAILABLE: "Il provider non risponde in questo momento. Riprova tra poco.",
+  UNKNOWN: "Si è verificato un errore imprevisto.",
+};
+
+/** Messaggio per l'errore di un elemento della coda, come queueErrorMessage della web. */
+export const queueErrorMessage = (code: string | undefined): string =>
+  (code && (CAPTURE_MESSAGES[code] ?? WEB_API_MESSAGES[code])) || WEB_API_MESSAGES.UNKNOWN!;

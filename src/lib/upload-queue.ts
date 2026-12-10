@@ -13,8 +13,17 @@ export const MAX_PARALLEL_UPLOADS = 3;
 export const POLL_INTERVAL_MS = 3000;
 export const POLL_TIMEOUT_MS = 2 * 60 * 1000;
 
-/** Gli stati di preparazione della web (preparing, hashing, requesting, completing) stanno in "uploading". */
-export type QueueStatus = "queued" | "uploading" | "processing" | "done" | "failed" | "duplicate";
+export type QueueStatus =
+  | "queued"
+  | "preparing"
+  | "hashing"
+  | "requesting"
+  | "uploading"
+  | "completing"
+  | "processing"
+  | "done"
+  | "failed"
+  | "duplicate";
 
 /** In quale fase è avvenuto l'errore: decide cosa fa "Riprova". */
 export type FailedStep = "upload" | "extraction" | "timeout";
@@ -44,15 +53,27 @@ export interface QueueItem {
 
 /** Transizioni ammesse: le altre vengono ignorate (es. un aggiornamento dopo la rimozione). */
 const TRANSITIONS: Record<QueueStatus, readonly QueueStatus[]> = {
-  queued: ["uploading"],
-  uploading: ["processing", "duplicate", "failed"],
+  queued: ["preparing"],
+  preparing: ["hashing", "failed"],
+  hashing: ["requesting", "failed"],
+  requesting: ["uploading", "duplicate", "failed"],
+  uploading: ["completing", "failed"],
+  completing: ["processing", "failed"],
   processing: ["done", "failed"],
   failed: ["queued", "processing"],
   done: [],
   duplicate: [],
 };
 
-export const ACTIVE_STATUSES: readonly QueueStatus[] = ["queued", "uploading", "processing"];
+export const ACTIVE_STATUSES: readonly QueueStatus[] = [
+  "queued",
+  "preparing",
+  "hashing",
+  "requesting",
+  "uploading",
+  "completing",
+  "processing",
+];
 export const hasActiveUploads = (items: readonly QueueItem[]) =>
   items.some((item) => ACTIVE_STATUSES.includes(item.status));
 
@@ -194,7 +215,8 @@ export function createUploadQueue(
     const { id } = item;
     try {
       const receiptId = await deps.upload(item.file, {
-        onTarget: (target) => alive() && patch(id, target),
+        onStep: (step) => alive() && transition(id, step),
+        onTarget: (target) => alive() && transition(id, "uploading", { ...target, progress: 0 }),
         onProgress: (progress) => alive() && patch(id, { progress }),
       });
       if (!alive() || !transition(id, "processing", { receiptId })) return null;
@@ -202,9 +224,9 @@ export function createUploadQueue(
       return receiptId;
     } catch (err) {
       if (!alive()) return null;
-      if (err instanceof ApiError && err.code === "DUPLICATE" && err.duplicateOf) {
-        transition(id, "duplicate", { duplicateOf: err.duplicateOf });
-      } else {
+      // Il duplicato arriva solo dalla richiesta dell'URL (stato "requesting").
+      const duplicateOf = err instanceof ApiError && err.code === "DUPLICATE" ? err.duplicateOf : undefined;
+      if (!(duplicateOf && transition(id, "duplicate", { duplicateOf }))) {
         transition(id, "failed", { errorCode: codeOf(err), failedStep: "upload" });
       }
       return null;
@@ -217,7 +239,8 @@ export function createUploadQueue(
       if (!next) return;
       active += 1;
       const alive = start(next.id);
-      transition(next.id, "uploading", { progress: 0 });
+      // Lo stato passa subito a "preparing", quindi lo stesso elemento non viene ripreso.
+      transition(next.id, "preparing");
       void upload(next, alive).then((receiptId) => {
         active -= 1;
         if (receiptId) void poll(next.id, receiptId, alive);
