@@ -1,0 +1,20 @@
+{
+ "fonts": {},
+ "svg": {},
+ "img": {
+  "img/logo.png": {
+   "url": "https://pitock-web.vercel.app/logo.png",
+   "screens": [
+    "/login",
+    "/register"
+   ]
+  },
+  "img/logo-light.png": {
+   "url": "https://pitock-web.vercel.app/logo-light.png",
+   "screens": [
+    "/login",
+    "/register"
+   ]
+  }
+ }
+}

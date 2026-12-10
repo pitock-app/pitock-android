@@ -1,0 +1,1 @@
+{"**/auth/v1/token*": {"status": 400, "body": {"code": "invalid_credentials", "error_code": "invalid_credentials", "msg": "Invalid login credentials"}}}

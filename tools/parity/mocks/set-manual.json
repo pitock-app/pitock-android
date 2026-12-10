@@ -1,0 +1,1 @@
+{"https://pitock-api.vercel.app/v1/receipts/manual*": {"status": 422, "body": {"error": {"code": "VALIDATION_ERROR", "message": "Dati non validi", "requestId": "mock"}}}}

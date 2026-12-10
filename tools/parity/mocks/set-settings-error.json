@@ -1,0 +1,1 @@
+{"https://pitock-api.vercel.app/v1/settings/ai*": {"status": 500, "body": {"error": {"code": "INTERNAL", "message": "errore", "requestId": "m"}}}, "https://pitock-api.vercel.app/v1/usage*": {"status": 500, "body": {"error": {"code": "INTERNAL", "message": "errore", "requestId": "m"}}}}

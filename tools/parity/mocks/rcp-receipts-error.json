@@ -1,0 +1,1 @@
+{"/\\/v1\\/receipts(\\?.*)?$/": {"status":500,"body":{"error":{"code":"UNKNOWN","message":"Errore simulato"}}}}

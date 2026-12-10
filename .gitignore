@@ -25,3 +25,5 @@ docs/parity/android/
 docs/parity/diff/
 docs/parity/video/
 tools/parity/node_modules/
+# contiene dati reali dell account (testi, importi)
+docs/parity/styles/

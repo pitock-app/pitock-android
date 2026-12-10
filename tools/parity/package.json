@@ -1,0 +1,1 @@
+{"name":"pitock-parity-tools","private":true,"type":"module","scripts":{"selftest":"node pixelmatch.mjs --selftest"},"dependencies":{"pixelmatch":"^8.0.0","playwright":"^1.65.2","pngjs":"^7.0.0"}}
