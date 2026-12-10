@@ -51,7 +51,7 @@ export const compact = (v: number) => formatCompactCurrency(v);
 /** Stessi colori fissi per categoria del sito (CATEGORY_COLORS), nella variante del tema. */
 const CATEGORIES = ["alimentari", "ristorazione", "carburante", "casa", "salute", "svago"];
 export const categoryColor = (category: string, t: Theme) =>
-  t.series[CATEGORIES.indexOf(category)] ?? t.muted;
+  t.series[CATEGORIES.indexOf(category)] ?? t.mutedForeground;
 
 function useWidth() {
   const [width, setWidth] = useState(0);
@@ -218,7 +218,9 @@ export function ChartCard({
 }: ChartCardProps) {
   const t = useTheme();
   // Card chiuse ricordate sul dispositivo, per titolo (come `collapsed` del sito).
-  const [closed, setClosed] = useState(() => readLayout().closed.includes(title));
+  const [closed0, setClosed] = useState(() => readLayout().closed.includes(title));
+  // Senza controlli (fuori da una griglia ordinabile) la card resta fissa e sempre aperta.
+  const closed = gesture ? closed0 : false;
   const toggle = () => {
     const layout = readLayout();
     persistLayout({ ...layout, closed: closed ? layout.closed.filter((x) => x !== title) : [...layout.closed, title] });
@@ -247,6 +249,7 @@ export function ChartCard({
           <Txt weight="semibold">{title}</Txt>
           {closed ? null : <Txt size="sm" tone="muted">{description}</Txt>}
         </View>
+        {gesture ? (
         <Pressable
           accessibilityRole="button" accessibilityState={{ expanded: !closed }}
           accessibilityLabel={`${closed ? "Apri" : "Chiudi"} «${title}»`}
@@ -264,6 +267,7 @@ export function ChartCard({
             </Animated.View>
           </CardControl>
         </Pressable>
+        ) : null}
       </View>
       {closed ? null : (
         <>
@@ -435,13 +439,14 @@ export function HighlightCard({
   return (
     <Animated.View style={[{ minWidth: 176 }, animateIn({ duration: DURATION.enter500, y: 12, delay: stagger(index), fill: "both" })]}>
       <Pressable
+        style={{ flex: 1 }}
         disabled={!onPress} onPress={onPress} accessibilityRole={onPress ? "link" : undefined}
         onPressIn={() => setPressed(true)} onPressOut={() => setPressed(false)}
       >
         <Animated.View
           onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
           style={{
-            minWidth: 176, borderRadius: tokens.radius["2xl"], borderWidth: 1, borderColor: t.border,
+            flex: 1, minWidth: 176, borderRadius: tokens.radius["2xl"], borderWidth: 1, borderColor: t.border,
             backgroundColor: t.card, padding: 16, overflow: "hidden",
             transform: [{ translateY: lift ? -2 : 0 }],
             boxShadow: lift ? `0 12px 30px -16px ${alpha(tone, 0.6)}` : "0 0 0 0 transparent",
@@ -660,7 +665,7 @@ export function Donut({
   const R = 50, r = 29, SIZE = 176;
   let acc = 0;
   const pt = (ratio: number, rad: number) => {
-    const a = ratio * 2 * Math.PI - Math.PI / 2;
+    const a = -ratio * 2 * Math.PI;
     return `${50 + rad * Math.cos(a)} ${50 + rad * Math.sin(a)}`;
   };
   const pos = slices.filter((s) => s.value > 0);
@@ -668,7 +673,7 @@ export function Donut({
   const scrub = useScrub((px, py) => {
     const dx = px - SIZE / 2, dyy = py - SIZE / 2, dist = Math.hypot(dx, dyy);
     if (dist < (SIZE / 2) * (r / R) || dist > SIZE / 2 || total <= 0) return;
-    const ratio = (((Math.atan2(dyy, dx) + Math.PI / 2) / (2 * Math.PI)) + 1) % 1;
+    const ratio = ((-Math.atan2(dyy, dx) / (2 * Math.PI)) + 1) % 1;
     let cum = 0;
     for (const s of pos) {
       cum += s.value / total;
@@ -681,7 +686,7 @@ export function Donut({
     for (const s of pos) {
       const to = from + s.value / total;
       if (s.key === key) {
-        const a = ((from + to) / 2) * 2 * Math.PI - Math.PI / 2, rr = ((R + r) / 2 / 100) * SIZE;
+        const a = -((from + to) / 2) * 2 * Math.PI, rr = ((R + r) / 2 / 100) * SIZE;
         return { x: SIZE / 2 + rr * Math.cos(a), y: SIZE / 2 + rr * Math.sin(a) };
       }
       from = to;
@@ -705,7 +710,7 @@ export function Donut({
           const big = to - from > 0.5 ? 1 : 0;
           const d = pos.length === 1
             ? `M 50 ${50 - R} A ${R} ${R} 0 1 1 49.99 ${50 - R} L 49.99 ${50 - r} A ${r} ${r} 0 1 0 50 ${50 - r} Z`
-            : `M ${pt(from, R)} A ${R} ${R} 0 ${big} 1 ${pt(to, R)} L ${pt(to, r)} A ${r} ${r} 0 ${big} 0 ${pt(from, r)} Z`;
+            : `M ${pt(from, R)} A ${R} ${R} 0 ${big} 0 ${pt(to, R)} L ${pt(to, r)} A ${r} ${r} 0 ${big} 1 ${pt(from, r)} Z`;
           return <Path key={s.key} d={d} fill={s.color} stroke={t.card} strokeWidth={1.2} onPress={() => setSel(sel?.key === s.key ? null : { key: s.key })} />;
         })}
       </Svg>
@@ -902,14 +907,14 @@ export function Heatmap({ daily, from, to }: { daily: Map<string, number>; from:
       {weeks.length <= 6 ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 6, rowGap: 6 }}>
           {SHORT_WEEKDAYS.map((d, i) => (
-            <View key={i} style={{ width: "13%", flexGrow: 1, alignItems: "center" }}>
+            <View key={i} style={{ width: "12%", flexGrow: 1, alignItems: "center" }}>
               <Txt size="xs" tone="muted">{d}</Txt>
             </View>
           ))}
           {weeks.flat().map((c) => {
             const level = intensity(c.amount, max);
             return (
-              <View key={c.day} style={{ width: "13%", flexGrow: 1, opacity: c.inRange ? 1 : 0 }}>
+              <View key={c.day} style={{ width: "12%", flexGrow: 1, opacity: c.inRange ? 1 : 0 }}>
                 <CalendarCell
                   label={label(c)}
                   style={{

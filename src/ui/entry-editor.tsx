@@ -5,6 +5,8 @@ import { Button, Input, Select } from "./components";
 import { Dialog, DialogActions } from "./dialog";
 import { AVOIDABILITY_LABEL, CATEGORY_LABEL } from "./labels";
 import { toast } from "./toast";
+import { useTheme } from "./theme";
+import { tokens } from "./tokens";
 import { NO_STORE, type Line } from "@/lib/analytics";
 import { api } from "@/lib/api";
 import { BANK_PREFIX } from "@/lib/bank";
@@ -69,6 +71,7 @@ function DeleteButton({ line, label }: { line: Line; label: string }) {
  * oppure campo dell'esercente (si salva uscendo dal campo o con Invio), e cestino con conferma.
  */
 export function LineActions({ line, label, edit }: { line: Line; label: string; edit: EntryEdit }) {
+  const th = useTheme();
   const client = useQueryClient();
   const [name, setName] = useState(line.store === NO_STORE ? "" : line.store);
   const done = () => client.invalidateQueries();
@@ -126,8 +129,9 @@ export function LineActions({ line, label, edit }: { line: Line; label: string; 
       ) : (
         <Input
           accessibilityLabel={`Esercente di ${label}`} value={name} onChangeText={setName} maxLength={200}
-          autoCorrect={false} editable={!patch.isPending} onBlur={saveName} onSubmitEditing={saveName}
-          style={{ width: 128 }}
+          autoCorrect={false} editable={!patch.isPending} onBlur={saveName}
+          height={44} style={{ width: 128, borderRadius: tokens.radius.xl, backgroundColor: th.card }}
+          inputStyle={{ ...tokens.text.sm, paddingHorizontal: 8 }}
         />
       )}
       <DeleteButton line={line} label={label} />

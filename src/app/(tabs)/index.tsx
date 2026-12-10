@@ -16,6 +16,8 @@ import { Icon } from "@/ui/icons";
 import { useTheme, type Theme } from "@/ui/theme";
 import { tokens } from "@/ui/tokens";
 import * as a from "@/lib/analytics";
+import { api } from "@/lib/api";
+import { unwrap } from "@/lib/client";
 import { loadDataset } from "@/lib/dataset";
 import { capitalize, CATEGORIES, dayKey, formatDate, percent, SOURCE_LABEL } from "@/lib/format";
 import {
@@ -45,7 +47,10 @@ function LineDrill({
   lines, color, backLabel, onBack, edit,
 }: { lines: a.Line[]; color: string; backLabel: string; onBack: () => void; edit: EntryEdit }) {
   const router = useRouter();
-  const sorted = [...lines].sort((x, y) => y.amount - x.amount);
+  const sorted = [...lines].sort((x, y) =>
+    edit === "avoidability"
+      ? y.amount - x.amount || y.day.localeCompare(x.day)
+      : y.day.localeCompare(x.day) || x.receiptId.localeCompare(y.receiptId));
   const total = a.sum(sorted, (l) => l.amount);
   const label = (l: a.Line) =>
     l.kind === "item" ? l.label : l.kind === "rest" ? (l.amount < 0 ? "Sconti e arrotondamenti" : "Altre voci dello scontrino") : "Scontrino senza righe";
@@ -75,9 +80,8 @@ function LineDrill({
   );
 }
 
-function Merchants({ lines, ranking }: { lines: a.Line[]; ranking: string[] }) {
+function Merchants({ lines, ranking, open, setOpen }: { lines: a.Line[]; ranking: string[]; open: string | null; setOpen: (k: string | null) => void }) {
   const t = useTheme();
-  const [open, setOpen] = useState<string | null>(null);
   const shown = open ? lines.filter((l) => l.store === open) : [];
   if (open && shown.length) {
     return (
@@ -132,11 +136,18 @@ function Categories({
 const levelColors = (t: Theme): Record<a.Level, string> => ({ ...t.avoid, "non classificato": t.mutedForeground });
 const LEVEL_OPACITY = (l: a.Level) => (l === "non classificato" ? 0.35 : 1);
 
-function AvoidabilityOverview({ lines }: { lines: a.Line[] }) {
+function AvoidabilityOverview({ lines, open, setOpen }: { lines: a.Line[]; open: a.Level | null; setOpen: (l: a.Level | null) => void }) {
   const LEVEL_COLOR = levelColors(useTheme());
-  const [open, setOpen] = useState<a.Level | null>(null);
   const r = a.avoidability(lines);
   const total = a.sum(a.LEVELS, (l) => r.by[l]);
+  if (open) {
+    return (
+      <LineDrill
+        lines={lines.filter((l) => a.levelOf(l) === open)} edit="avoidability" color={LEVEL_COLOR[open]}
+        backLabel="Tutti i livelli" onBack={() => setOpen(null)}
+      />
+    );
+  }
   return (
     <>
       <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
@@ -161,12 +172,6 @@ function AvoidabilityOverview({ lines }: { lines: a.Line[] }) {
         ))}
       </View>
       <Txt size="xs" tone="muted">Scegli un livello per vedere i suoi acquisti e cambiarne l'evitabilità.</Txt>
-      {open ? (
-        <LineDrill
-          lines={lines.filter((l) => a.levelOf(l) === open)} edit="avoidability" color={LEVEL_COLOR[open]}
-          backLabel="Tutti i livelli" onBack={() => setOpen(null)}
-        />
-      ) : null}
     </>
   );
 }
@@ -579,6 +584,8 @@ export default function Dashboard() {
   const [range, setRange] = useState({ from: `${thisMonth}-01`, to: monthEnd(thisMonth) });
   const [filters, setFilters] = useState<a.Filters>({ store: null, category: null });
   const [drill, setDrill] = useState<string | null>(null);
+  const [avoidOpen, setAvoidOpen] = useState<a.Level | null>(null);
+  const [merchOpen, setMerchOpen] = useState<string | null>(null);
   const { from, to } = range;
   const valid = from <= to;
   const yearly = valid && a.daysBetween(from, to).length > 731;
@@ -647,7 +654,7 @@ export default function Dashboard() {
     if (weekly && series.length && a.weekday(d) !== 0) series[series.length - 1]! += amount;
     else {
       series.push(amount);
-      seriesLabels.push(weekly ? `Settimana del ${short(d)}` : short(d));
+      seriesLabels.push(weekly ? `Settimana dal ${short(d)}` : short(d));
     }
   });
 
@@ -704,6 +711,15 @@ export default function Dashboard() {
     x: p.purchases, y: p.averagePrice, size: p.totalSpent, label: p.label, color: categoryColor(p.category, t),
   }));
   const layout = useDashboardLayout();
+  const avoid = a.avoidability(lines);
+  const avoidTotal = a.sum(a.LEVELS, (l) => avoid.by[l]);
+  const spendDays = [...daily].filter(([, v]) => v > 0).sort((x, y) => x[0].localeCompare(y[0]));
+  // Solo con il periodo vuoto: distingue "nessuno scontrino in assoluto" da "nessuno nel periodo".
+  const allTime = useQuery({
+    queryKey: ["stats-all-time"],
+    queryFn: () => unwrap(api.GET("/v1/stats", { params: { query: { granularity: "year" } } })),
+    enabled: valid && Boolean(data.data) && allLines.length === 0,
+  });
   const AddReceipt = (
     <Button brand icon="plus" style={{ height: 44 }} onPress={() => router.push("/add")}>Aggiungi scontrino</Button>
   );
@@ -715,6 +731,7 @@ export default function Dashboard() {
       <View style={{ gap: 32 }}>
         <View style={{ gap: 12 }}>
           <PeriodPicker months={months} from={from} to={to} onChange={(f, e) => setRange({ from: f, to: e })} />
+          {(data.isFetching && data.isPlaceholderData) || layout.customized ? (
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
             {data.isFetching && data.isPlaceholderData ? (
               <View accessibilityRole="progressbar" style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -728,6 +745,7 @@ export default function Dashboard() {
               </Button>
             ) : null}
           </View>
+          ) : null}
           <View style={{ gap: 12 }}>
             <SelectField
               look="card" label="Negozio" allLabel="Tutti i negozi" value={filters.store}
@@ -755,8 +773,15 @@ export default function Dashboard() {
               Il periodo ha troppi scontrini: i grafici usano solo i 50.000 più recenti. Scegli un periodo più breve.
             </Txt>
           ) : null}
-          {allLines.length === 0 ? (
-            // "Primo scontrino" (nessuno in assoluto) richiede GET /v1/stats granularity=year: non c'è in lib.
+          {allLines.length === 0 && allTime.isPending ? (
+            <Skeleton height={320} radius={tokens.radius.xl} />
+          ) : allLines.length === 0 && allTime.data?.totals.nReceipts === 0 ? (
+            <EmptyState
+              icon="layout-dashboard" title="Aggiungi il tuo primo scontrino"
+              description="Fotografa uno scontrino, carica un file o inseriscilo a mano: qui vedrai dove vanno i tuoi soldi."
+              action={AddReceipt}
+            />
+          ) : allLines.length === 0 ? (
             <EmptyState
               icon="layout-dashboard" title="Nessuna spesa nel periodo"
               description="Scegli un altro periodo oppure aggiungi uno scontrino." action={AddReceipt}
@@ -849,12 +874,12 @@ export default function Dashboard() {
                 <ChartCard
                   title="Per categoria"
                   description={drill ? `Voci in ${CATEGORY_LABEL[drill as keyof typeof CATEGORY_LABEL] ?? capitalize(drill)}` : "Come si divide la spesa del periodo."}
-                  table={<DataRows rows={[["Categoria", "Importo", "Quota"], ...a.totalsBy(lines, (l) => l.category).map((x) => [capitalize(x.key), money(x.total), `${total.total > 0 ? Math.round((x.total / total.total) * 100) : 0}%`])]} />}
+                  table={<DataRows rows={[["Categoria", "Importo", "Scontrini", "Quota"], ...a.totalsBy(lines, (l) => l.category).map((x) => [CATEGORY_LABEL[x.key as keyof typeof CATEGORY_LABEL] ?? capitalize(x.key), money(x.total), formatNumber(x.receipts, 0), formatShare(total.total > 0 ? (x.total / total.total) * 100 : 0, 1)])]} />}
                 >
                   <Categories lines={lines} open={drill} setOpen={setDrill} />
                 </ChartCard>
-                <ChartCard title="Esercenti principali" description="Gli esercenti dove hai speso di più.">
-                  <Merchants lines={lines} ranking={storeRanking} />
+                <ChartCard title="Esercenti principali" description={merchOpen ? `Voci da ${merchOpen}` : "Gli esercenti dove hai speso di più."}>
+                  <Merchants lines={lines} ranking={storeRanking} open={merchOpen} setOpen={setMerchOpen} />
                 </ChartCard>
                 <ChartCard
                   title="Flusso della spesa" description="Da quale negozio a quale categoria vanno i tuoi soldi."
@@ -873,7 +898,10 @@ export default function Dashboard() {
                     />
                   ) : none("Servono almeno un negozio e una categoria con spese.")}
                 </ChartCard>
-                <ChartCard title="Calendario della spesa" description="Ogni casella è un giorno: più è intensa, più hai speso.">
+                <ChartCard
+                  title="Calendario della spesa" description="Ogni casella è un giorno: più è intensa, più hai speso."
+                  table={spendDays.length ? <DataRows rows={[["Giorno", "Importo"], ...spendDays.map(([d, v]) => [short(d), money(v)])]} /> : undefined}
+                >
                   <Calendar lines={lines} from={from} to={spanTo >= from ? spanTo : to} />
                 </ChartCard>
                 <ChartCard title="Per sorgente" description="Come sono stati inseriti gli scontrini.">
@@ -889,10 +917,20 @@ export default function Dashboard() {
               </DashSection>
 
               <DashSection key={`scale-${layout.version}`} icon="scale" title="Spesa evitabile" description="Quanto di ciò che compri è essenziale, utile o superfluo, secondo la lettura degli scontrini.">
-                <ChartCard title="Indice di evitabilità" description="Quota della spesa che si poteva evitare: il superfluo conta per intero, l'utile per metà.">
-                  <AvoidabilityOverview lines={lines} />
+                <ChartCard
+                  title="Indice di evitabilità"
+                  description={avoidOpen ? `Acquisti «${avoidOpen}» nel periodo` : "Quota della spesa che si poteva evitare: il superfluo conta per intero, l'utile per metà."}
+                  table={<DataRows rows={[["Livello", "Importo", "Quota"], ...a.LEVELS.map((l) => [capitalize(l), money(avoid.by[l]), formatShare(avoidTotal > 0 ? (avoid.by[l] / avoidTotal) * 100 : 0, 0)])]} />}
+                >
+                  <AvoidabilityOverview lines={lines} open={avoidOpen} setOpen={setAvoidOpen} />
                 </ChartCard>
-                <ChartCard title={yearly ? "Evitabilità per anno" : "Evitabilità per mese"} description="Spesa di ogni periodo divisa per livello di evitabilità.">
+                <ChartCard
+                  title={yearly ? "Evitabilità per anno" : "Evitabilità per mese"} description="Spesa di ogni periodo divisa per livello di evitabilità."
+                  table={<DataRows rows={[[yearly ? "Anno" : "Mese", ...a.LEVELS.map(capitalize)], ...periodKeys.map((k) => {
+                    const by = a.avoidability(lines.filter((l) => periodOf(l) === k)).by;
+                    return [yearly ? k : formatPeriodKey(k), ...a.LEVELS.map((l) => money(by[l]))];
+                  })]} />}
+                >
                   <AvoidabilityByPeriod lines={lines} periodOf={periodOf} label={(k) => (yearly ? k : monthShort(k))} />
                 </ChartCard>
               </DashSection>
