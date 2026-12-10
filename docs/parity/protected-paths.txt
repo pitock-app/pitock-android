@@ -9,7 +9,16 @@ src/lib/schema.d.ts
 # Client API, auth, sessione, store e servizi, logica di business
 src/lib/**
 scripts/sync-web-lib.sh
-tests/**
+# test dei moduli di src/lib: protetti per nome (i test della UI sono liberi)
+tests/analytics.test.ts
+tests/bank.test.ts
+tests/core.test.ts
+tests/forms.test.ts
+tests/legal.test.ts
+tests/share-intent.test.ts
+tests/upload-queue.test.ts
+tests/errors.test.ts
+tests/manual-form.test.ts
 
 # Configurazione e dipendenze (si cambiano solo tramite l'orchestratore)
 package.json

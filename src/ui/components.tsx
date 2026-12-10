@@ -238,8 +238,8 @@ export function Screen({
             style={{
               gap: 32, alignItems: "center", justifyContent: "center", paddingVertical: 40,
               paddingLeft: padding.paddingLeft, paddingRight: padding.paddingRight,
-              // dvh della TWA: lo schermo senza barra di stato e barra di navigazione
-              minHeight: frame.height - insets.top - insets.bottom,
+              // dvh della TWA edge-to-edge in basso: lo schermo senza la sola barra di stato
+              minHeight: frame.height - statusBar,
             }}
           >
             <Logo size={40} />

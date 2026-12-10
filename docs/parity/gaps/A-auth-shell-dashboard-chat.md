@@ -71,3 +71,10 @@ Screen variante auth (centrata, gap 32, px16 py40, maxW 384); Card titolo person
 
 ## Eccezioni proposte
 underline-offset-4 non supportato; select nativi (selettore di sistema vs dialog); maniglia resize textarea chat.
+
+## Rifiniture dalla review dei componenti base (7567e46)
+| Schermata | Stato | Differenze | Causa | Priorità |
+|---|---|---|---|---|
+| tutte | — | Letterali al posto dei token: CHROME_CONTROL (#767676, #858585, #3b3b3b, #0075ff, #99c8ff), description toast (#3f3f3f, hsl(0,0%,91%)), CalendarIndicator #fff/#000, raggio 4 action toast, borderRadius 9999 e 8 in charts.tsx → generarli in tokens.ts | gen-tokens.mjs, components.tsx, toast.tsx, charts.tsx | bassa |
+| register, settings-ai | premuto | Checkbox/Radio senza stato :active di Chrome (accento più scuro) | components.tsx | bassa |
+| dashboard, receipt-form | datetime | DateField datetime apre due dialog (data poi ora); Chrome uno solo | DateTimePickerAndroid (eccezione selettori nativi) | bassa |
