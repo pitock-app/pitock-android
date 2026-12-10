@@ -4,7 +4,7 @@ import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { Image, Linking, Pressable, useWindowDimensions, View } from "react-native";
+import { Image, Linking, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import Animated from "react-native-reanimated";
 import {
   Badge, Button, Card, ErrorText, PageHeader, Progress, Screen, Tabs, Txt,
@@ -49,16 +49,25 @@ const AI_SETTINGS_CODES = ["USER_KEY_MISSING", "USER_KEY_INVALID", "USER_KEY_QUO
 
 const MAX_FILES = 20;
 const MB = 1024 * 1024;
-const isPdf = (name?: string | null, mime?: string | null) => mime === "application/pdf" || /\.pdf$/i.test(name ?? "");
-const isAccepted = (mime?: string | null) => /^image\/(jpeg|png|webp|heic|heif)$/.test(mime ?? "") || mime === "application/pdf";
+const EXT_MIME: Record<string, string> = {
+  jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", heic: "image/heic", heif: "image/heif", pdf: "application/pdf",
+};
+/** Il tipo dichiarato, se c'è; altrimenti quello dedotto dall'estensione. */
+const mimeOf = (name?: string | null, mime?: string | null) => mime || EXT_MIME[/\.(\w+)$/.exec(name ?? "")?.[1]?.toLowerCase() ?? ""];
+const isPdf = (name?: string | null, mime?: string | null) => mimeOf(name, mime) === "application/pdf";
+const isAccepted = (name?: string | null, mime?: string | null) => /^image\/(jpeg|png|webp|heic|heif)$|^application\/pdf$/.test(mimeOf(name, mime) ?? "");
+const pad = (n: number) => String(n).padStart(2, "0");
+/** Nome dei file senza nome proprio, come photoFileName della web. */
+const photoFileName = (d = new Date()) =>
+  `foto-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.jpg`;
 
 /** Come validateFiles della web: ammessi e scartati con il motivo. */
-function validate(assets: DocumentPicker.DocumentPickerAsset[]) {
-  const accepted: DocumentPicker.DocumentPickerAsset[] = [];
+function validate(assets: { name: string; mimeType?: string | null; size?: number | null; uri: string }[]) {
+  const accepted: typeof assets = [];
   const rejected: { name: string; reason: string }[] = [];
   for (const a of assets) {
     const max = isPdf(a.name, a.mimeType) ? 10 : 25;
-    const reason = !isAccepted(a.mimeType) ? "tipo di file non ammesso"
+    const reason = !isAccepted(a.name, a.mimeType) ? "tipo di file non ammesso"
       : a.size === 0 ? "file vuoto"
       : (a.size ?? 0) > max * MB ? `file troppo grande (massimo ${max} MB)`
       : accepted.length >= MAX_FILES ? "massimo 20 file per volta" : null;
@@ -92,21 +101,25 @@ const OutlineButton = ({ icon, label, onPress, disabled }: { icon: IconName; lab
   <Button variant="outline" icon={icon} style={{ height: 44 }} onPress={onPress} disabled={disabled}>{label}</Button>
 );
 
-/** Pulsante h-11 con fondo brand o ambra: `Button` non ha fondi personalizzati. */
-function SolidButton({ icon, label, bg, fg, onPress, disabled, px = 20 }: {
-  icon: IconName; label: string; bg: string; fg: string; onPress: () => void; disabled?: boolean; px?: number;
+/** Pulsante h-11 con fondo ambra: `Button` non ha fondi personalizzati. Stessa struttura di `Button`. */
+function SolidButton({ icon, label, bg, fg, onPress, px = 20 }: {
+  icon: IconName; label: string; bg: string; fg: string; onPress: () => void; px?: number;
 }) {
+  const [pressed, setPressed] = useState(false);
   return (
     <Pressable
-      accessibilityRole="button" disabled={disabled} onPress={onPress}
-      style={({ pressed }) => ({
-        height: 44, borderRadius: radius.lg, backgroundColor: bg, paddingHorizontal: px, flexDirection: "row", gap: 6,
-        alignItems: "center", justifyContent: "center", opacity: disabled ? tokens.opacity.disabled : 1,
-        transform: [{ translateY: pressed ? 1 : 0 }],
-      })}
+      accessibilityRole="button" onPress={onPress} onPressIn={() => setPressed(true)} onPressOut={() => setPressed(false)}
+      style={{ height: 44 }}
     >
-      <Icon name={icon} size={16} color={fg} />
-      <Txt size="sm" weight="medium" numberOfLines={1} style={{ color: fg }}>{label}</Txt>
+      <Animated.View
+        style={[{
+          flex: 1, margin: 1, borderRadius: radius.lg - 1, backgroundColor: bg, paddingHorizontal: px, flexDirection: "row",
+          gap: 6, alignItems: "center", justifyContent: "center", transform: [{ translateY: pressed ? 1 : 0 }],
+        }, TRANSITION.all]}
+      >
+        <Icon name={icon} size={16} color={fg} />
+        <Txt size="sm" weight="medium" numberOfLines={1} style={{ color: fg }}>{label}</Txt>
+      </Animated.View>
     </Pressable>
   );
 }
@@ -118,11 +131,15 @@ function CameraTab() {
   const { width, height } = useWindowDimensions();
   const [pieces, setPieces] = useState<string[]>([]);
   const [photo, setPhoto] = useState<string | null>(null);
+  const [photoName, setPhotoName] = useState<string | null>(null);
   const [rotating, setRotating] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [denied, setDenied] = useState(false);
   const show = (r: ImagePicker.ImagePickerResult) => {
-    if (!r.canceled && r.assets[0]) setPhoto(r.assets[0].uri);
+    if (!r.canceled && r.assets[0]) {
+      setPhoto(r.assets[0].uri);
+      setPhotoName(r.assets[0].fileName ?? null);
+    }
   };
 
   useEffect(() => {
@@ -143,7 +160,16 @@ function CameraTab() {
       if (permission.granted) show(await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.9 }));
     });
   const pickFromDevice = () =>
-    attempt(async () => show(await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"] })));
+    attempt(async () => {
+      const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"] });
+      const a = r.canceled ? null : r.assets[0];
+      if (!a) return;
+      const name = a.fileName ?? photoFileName();
+      const { rejected } = validate([{ name, mimeType: a.mimeType, size: a.fileSize, uri: a.uri }]);
+      const reason = isPdf(name, a.mimeType) ? "tipo di file non ammesso" : rejected[0]?.reason;
+      if (reason) toast.error(`${name}: ${reason}`);
+      else show(r);
+    });
 
   const rotate = async () => {
     if (!photo) return;
@@ -151,6 +177,7 @@ function CameraTab() {
     try {
       const image = await ImageManipulator.manipulate(photo).rotate(90).renderAsync();
       setPhoto((await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.92 })).uri);
+      setPhotoName((n) => (n ? `${n.replace(/\.[^.]+$/, "")}.jpg` : n));
     } catch {
       toast.error("Non è stato possibile ruotare la foto.");
     } finally {
@@ -166,7 +193,7 @@ function CameraTab() {
   const confirm = () => {
     const uris = [...pieces, ...(photo ? [photo] : [])];
     if (!uris.length) return;
-    uploadQueue.add([{ uris, source: "camera" }]);
+    uploadQueue.add([{ uris, name: uris.length === 1 && photoName ? photoName : photoFileName(), source: "camera" }]);
     toast.success("Foto aggiunta alla coda.");
     setPhoto(null);
     setPieces([]);
@@ -186,19 +213,19 @@ function CameraTab() {
         <Icon name="layers" size={16} color={t.foreground} />
         <Txt size="sm" weight="medium">{piecesLabel}</Txt>
       </View>
-      <View style={{ flexDirection: "row", gap: 8 }}>
+      <ScrollView horizontal overScrollMode="never" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         {pieces.map((uri) => (
           <Photo
             key={uri} uri={uri} height={96} maxWidth={width}
             style={{ borderRadius: radius.md, borderWidth: 1, borderColor: t.border, backgroundColor: t.background }}
           />
         ))}
-      </View>
+      </ScrollView>
       {photo ? null : (
         <>
           <Txt size="sm" tone="muted">Scatta il pezzo successivo, oppure unisci quelli che hai.</Txt>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            <SolidButton icon="check" label={count === 1 ? "Usa questa foto" : `Unisci ${count} pezzi e usa`} bg={t.brand} fg={t.brandForeground} onPress={confirm} />
+            <Button brand icon="check" style={{ height: 44 }} onPress={confirm}>{count === 1 ? "Usa questa foto" : `Unisci ${count} pezzi e usa`}</Button>
             <OutlineButton icon="x" label="Annulla i pezzi" onPress={() => setPieces([])} />
           </View>
         </>
@@ -210,7 +237,7 @@ function CameraTab() {
     return (
       <View style={{ alignItems: "center", gap: 16 }}>
         <Photo
-          uri={photo} height={height * 0.6} maxWidth={width - 34}
+          uri={photo} height={height * 0.6} maxWidth={width - 32}
           style={{ borderRadius: radius.xl, borderWidth: 1, borderColor: t.border, backgroundColor: t.muted }}
         />
         {strip}
@@ -218,10 +245,9 @@ function CameraTab() {
           <OutlineButton icon="rotate-cw" label="Ruota 90°" onPress={() => void rotate()} disabled={rotating} />
           <OutlineButton icon="refresh-cw" label="Rifai" onPress={() => setPhoto(null)} />
           <OutlineButton icon="plus" label="Aggiungi un pezzo" onPress={addPiece} disabled={rotating} />
-          <SolidButton
-            icon="check" bg={t.brand} fg={t.brandForeground} onPress={confirm} disabled={rotating}
-            label={count > 0 ? `Unisci ${count + 1} pezzi e usa` : "Usa questa foto"}
-          />
+          <Button brand icon="check" style={{ height: 44 }} onPress={confirm} disabled={rotating}>
+            {count > 0 ? `Unisci ${count + 1} pezzi e usa` : "Usa questa foto"}
+          </Button>
         </View>
         <Txt size="xs" tone="muted" style={{ maxWidth: 448, textAlign: "center" }}>
           Scontrino lungo? Fotografalo a pezzi dall'alto in basso, lasciando un paio di righe in comune tra un pezzo e l'altro.
@@ -309,9 +335,10 @@ function FileTab() {
         >
           <Txt size="sm" weight="medium" tone="danger">Alcuni file non sono stati aggiunti:</Txt>
           {rejected.map((f, i) => (
-            <Txt key={`${f.name}-${i}`} size="sm" style={{ marginTop: i ? 0 : 4, paddingLeft: 8 }}>
-              {"•  "}<Txt size="sm" weight="medium">{f.name}</Txt>: {f.reason}
-            </Txt>
+            <View key={`${f.name}-${i}`} style={{ marginTop: i ? 0 : 4, paddingLeft: 20 }}>
+              <Txt size="sm" style={{ position: "absolute", left: 8 }}>•</Txt>
+              <Txt size="sm"><Txt size="sm" weight="medium">{f.name}</Txt>: {f.reason}</Txt>
+            </View>
           ))}
         </View>
       ) : null}
@@ -344,10 +371,12 @@ function ManualTab() {
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
           <Icon name="circle-check" size={16} color={t.brand} />
           <Txt size="sm">Scontrino salvato.</Txt>
-          <OutlineButton
-            icon="external-link" label="Apri scontrino"
+          <Button
+            variant="outline" style={{ height: 44 }}
             onPress={() => router.push({ pathname: "/receipt/[id]", params: { id: savedId } })}
-          />
+          >
+            Apri scontrino
+          </Button>
         </View>
       ) : null}
     </View>
@@ -361,8 +390,8 @@ function SolidBadge({ label, icon, bg, fg }: { label: string; icon: IconName; bg
   return (
     <View
       style={{
-        flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", height: 20, borderRadius: radius["4xl"],
-        paddingHorizontal: 8, paddingVertical: 2, backgroundColor: bg,
+        flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", justifyContent: "center", height: 20, borderRadius: radius["4xl"],
+        borderWidth: 1, borderColor: "transparent", overflow: "hidden", paddingHorizontal: 8, paddingVertical: 2, backgroundColor: bg,
       }}
     >
       <Icon name={icon} size={12} color={fg} />
@@ -392,7 +421,7 @@ function QueueCard({ item, removing, onRemove }: { item: QueueItem; removing: bo
   const dark = t.scheme === "dark";
   const outcome = queueOutcome(item);
   const { status, result, receiptId } = item;
-  const name = item.file.name ?? (item.file.uris.length > 1 ? "Foto in più parti" : "Foto");
+  const name = item.file.name ?? photoFileName();
   const attention = outcome === "attention";
   const tone = {
     failed: { borderColor: alpha(t.destructive, 0.5), borderLeftColor: t.destructive, borderLeftWidth: 4, backgroundColor: alpha(t.destructive, 0.05) },
@@ -408,7 +437,7 @@ function QueueCard({ item, removing, onRemove }: { item: QueueItem; removing: bo
   return (
     <View
       accessibilityLabel={name}
-      style={[{ gap: 12, borderRadius: radius.xl, borderWidth: 1, borderColor: t.border, padding: 12 }, tone]}
+      style={[{ gap: 12, borderRadius: radius.xl, borderWidth: 1, borderColor: t.border, padding: 12 }, status === "duplicate" ? { backgroundColor: t.card } : tone]}
     >
       <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
         <View
@@ -527,10 +556,10 @@ function Queue() {
   return (
     <View style={{ gap: 12 }}>
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-        <Txt size="lg" weight="semibold" accessibilityRole="header">
-          Coda di caricamento
-          {items.length ? <Txt size="sm" tone="muted">{"  "}({items.length})</Txt> : null}
-        </Txt>
+        <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }} accessibilityRole="header">
+          <Txt size="lg" weight="semibold">Coda di caricamento</Txt>
+          {items.length ? <Txt size="sm" tone="muted">({items.length})</Txt> : null}
+        </View>
         {hasFinished ? <Button variant="ghost" style={{ height: 44 }} onPress={() => uploadQueue.clearFinished()}>Rimuovi completati</Button> : null}
       </View>
       {hasActiveUploads(items) ? (
