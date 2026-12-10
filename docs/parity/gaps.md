@@ -1,6 +1,6 @@
 # Stato parità (condiviso)
 
-Fase corrente: 3 — gap analysis (fondamenta APPROVATE).
+Fase corrente: 3 — gap analysis completata. In attesa di decisioni dell'utente (livello dati, dipendenze, eccezioni) prima della fase 4.
 
 ## Fondamenta
 | Passo | Esito |
@@ -17,8 +17,26 @@ Fase corrente: 3 — gap analysis (fondamenta APPROVATE).
 - Back Android con dialog aperto chiude il dialog (nella TWA tornerebbe alla pagina precedente).
 
 ## Gap per schermata
-| Schermata | Stato | Differenze | Causa | Priorità | Esito |
-|---|---|---|---|---|---|
-| tutte | — | `elevation` invece di boxShadow (add.tsx:56, dash.tsx:931, receipts.tsx:206); `overScrollMode` mancante (settings-shell, index, flow, chat-panel, dash, accounts, receipts) | schermate non migrate | media | aperto |
-| receipts | tutti | SiteFooter assente: FlatList usa useContentInsets senza Screen (receipts.tsx:39) | schermata non migrata | alta | aperto |
-| schermate con Card (21 usi) | tutti | figli attaccati dopo rimozione gap Card | servono space-y/gap della web | media | aperto |
+
+Dettaglio riga per riga (differenze, causa file:riga, correzione esatta): `docs/parity/gaps/A-auth-shell-dashboard-chat.md`, `docs/parity/gaps/B-receipts-add-settings.md`.
+
+| Schermata | Android | Gap alta / media / bassa | Dipende da | Esito |
+|---|---|---|---|---|
+| login | src/app/login.tsx | 5 / 4 / 0 | Screen auth, Field height/error; testi errore in src/lib/errors.ts (protetto) | aperto |
+| register | src/app/register.tsx | 7 / 5 / 0 | Screen auth, Checkbox Chrome (stato selezionato da catturare) | aperto |
+| auth callback | src/app/auth/callback.tsx | 0 / 0 / 1 | — | aperto |
+| shell / user menu | src/app/(tabs)/_layout.tsx | 0 / 0 / 2 | hook GET /v1/me (dati) | aperto |
+| dashboard | src/app/(tabs)/index.tsx, src/ui/dash.tsx, charts.tsx | 16 / 12 / 3 | Select, DateField, BarList, ChartTooltip, DataTable, AnimatedNumber; calcoli web in src/lib/shared (dati) | aperto |
+| chat | src/ui/chat-panel.tsx | 5 / 3 / 0 | Input multiline, DataTable | aperto |
+| receipts | src/app/(tabs)/receipts.tsx | 7 / 5 / 1 | Select, DateField, StatusBadge/SourceBadge | aperto |
+| receipt-detail (+ edit inline) | src/app/(tabs)/receipt/[id].tsx, edit.tsx, src/ui/receipt-form.tsx | 15 / 5 / 0 | Select, Field, DateField datetime, Dialog; validazione (dati?) | aperto |
+| reconciliation | src/app/(tabs)/accounts.tsx, src/ui/flow.tsx | 6 / 4 / 0 | Select, DateField, toast description, DataTable/details | aperto |
+| add (foto, file, coda) | src/app/(tabs)/add.tsx | 6 / 0 / 0 | Tabs, Progress; stati coda in src/lib/upload-queue.ts (dati) | aperto |
+| add-manuale | add.tsx (inline), manual.tsx → redirect | 5 / 0 / 0 | receipt-form condiviso col dettaglio; validazione (dati?) | aperto |
+| settings (nav) | src/ui/settings-shell.tsx | 1 / 0 / 0 | — | aperto |
+| settings-ai | src/app/(tabs)/settings-ai.tsx | 3 / 2 / 0 | Radio/Checkbox Chrome, Select, Section | aperto |
+| settings-usage | src/app/(tabs)/settings-usage.tsx | 2 / 1 / 0 | Select, Section; usage-period.ts (sync-web-lib, dati) | aperto |
+| settings-account | src/app/(tabs)/settings-account.tsx | 2 / 0 / 0 | Section, Dialog; expo-sharing per export | aperto |
+
+## Prerequisito fase 4: componenti base mancanti (design-system-architect)
+Screen variante auth; Card titolo/descrizione ReactNode + Section con border; Field (height, labelSuffix, hint, error); Select; DateField/datetime stile Chrome; Tabs pieni con icone; Checkbox/Radio Chrome; toast description+action; Progress + barra quota; DataTable + Details; BarList, ChartTooltip, assi comuni, AnimatedNumber; badge stato/sorgente ed etichette web in src/ui.
