@@ -25,6 +25,12 @@ Ondata 1 (in corso): auth+shell, dashboard, receipts, receipt-detail+edit. Ondat
 - Link footer Privacy/Cookie/Termini aprono il browser (nessuna schermata legale nell'app).
 - Back Android con dialog aperto chiude il dialog (nella TWA tornerebbe alla pagina precedente).
 
+## Eccezioni proposte (da approvare a fine fase 5)
+- Pull-to-refresh (index, receipts, accounts, receipt/[id]): in Chrome/TWA il gesto ricarica tutta la pagina; su Android fa un refetch che mantiene lista e filtri. Proposta: tenerlo.
+
+## Note pre-esistenti
+- Miniature scontrini: Android non applica `safeFileUrl` della web all'URL dell'immagine (era così prima della fase 4).
+
 ## Gap per schermata
 
 Dettaglio riga per riga (differenze, causa file:riga, correzione esatta): `docs/parity/gaps/A-auth-shell-dashboard-chat.md`, `docs/parity/gaps/B-receipts-add-settings.md`.
