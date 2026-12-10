@@ -4,12 +4,13 @@ import { Pressable, useColorScheme, useWindowDimensions, View } from "react-nati
 import { BlurTarget, sceneBlurTarget } from "@/ui/blur";
 import { ChatDialog } from "@/ui/chat-dialog";
 import { ChatPanel } from "@/ui/chat-panel";
-import { Button, ShellContext, Txt } from "@/ui/components";
+import { Button, ShellContext, Skeleton, Txt } from "@/ui/components";
 import { Icon } from "@/ui/icons";
 import { Menu } from "@/ui/menu";
 import { AppHeader, BottomNav, useSceneGeneration } from "@/ui/nav";
 import { useTheme } from "@/ui/theme";
 import { tokens } from "@/ui/tokens";
+import { useMe } from "@/lib/me";
 import { useSession } from "@/lib/session";
 import { useShareIntent } from "@/lib/share-intent";
 import { supabase } from "@/lib/supabase";
@@ -21,10 +22,13 @@ function UserMenu() {
   const router = useRouter();
   const { session } = useSession();
   const { width } = useWindowDimensions();
-  const email = session?.user.email ?? "";
+  const me = useMe();
+  const [leaving, setLeaving] = useState(false);
+  // Se /v1/me fallisce o non ha l'email, ripiega sull'email della sessione.
+  const email = me.data?.email ?? (me.isError || me.data ? session?.user.email : undefined);
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0, flexShrink: 1 }}>
-      <Menu
+      {email ? <Menu
         label="Impostazioni"
         items={[
           { label: "Provider AI", icon: "sparkles", onPress: () => router.push("/settings-ai") },
@@ -48,11 +52,30 @@ function UserMenu() {
             </Txt>
           </Pressable>
         )}
-      />
+      /> : me.isError ? (
+        <Button
+          variant="ghost" size="sm" accessibilityLabel="Riprova a caricare l'email" style={{ height: 44 }}
+          onPress={() => void me.refetch()}
+        >
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            <Icon name="rotate-cw" size={14} color={t.destructive} />
+            <Txt size={12.8} weight="medium" style={{ color: t.destructive }}>Riprova</Txt>
+          </View>
+        </Button>
+      ) : (
+        <View accessibilityRole="progressbar" accessibilityLabel="Caricamento…"><Skeleton width={Math.min(width * 0.3, 128)} height={16} /></View>
+      )}
       {/* Esce solo da questo telefono: le altre sessioni restano attive, anche senza rete. */}
       <Button
         variant="ghost" size="icon" icon="log-out" accessibilityLabel="Esci" style={{ width: 44, height: 44 }}
-        onPress={() => void supabase.auth.signOut({ scope: "local" })}
+        disabled={leaving}
+        onPress={() => {
+          setLeaving(true);
+          void supabase.auth.signOut({ scope: "local" }).then(
+            () => router.replace("/login"),
+            () => setLeaving(false),
+          );
+        }}
       />
     </View>
   );
