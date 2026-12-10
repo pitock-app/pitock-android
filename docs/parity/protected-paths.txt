@@ -27,12 +27,3 @@ pnpm-workspace.yaml
 .claude/agents/**
 docs/parity/protected-paths.txt
 
-# ECCEZIONI TEMPORANEE approvate dall'utente (2026-12-10) per la fase 4: rimuovere a lavoro finito.
-!scripts/sync-web-lib.sh
-!src/lib/shared/**
-!src/lib/upload-queue.ts
-!src/lib/upload.ts
-!src/lib/errors.ts
-!src/lib/receipt-form.ts
-!src/lib/me.ts
-!tests/**
