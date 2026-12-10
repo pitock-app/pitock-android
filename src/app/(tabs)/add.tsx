@@ -10,13 +10,15 @@ import { Icon, type IconName } from "@/ui/icons";
 import { useTheme } from "@/ui/theme";
 import { clearShared, useShared } from "@/lib/share-intent";
 import { uploadQueue, useUploadQueue } from "@/lib/upload-queue";
+import { extractionErrorMessage } from "@/lib/errors";
 
 const STATUS = {
-  waiting: "In attesa",
+  queued: "In attesa",
   uploading: "Caricamento…",
-  done: "Caricato: lettura in corso",
+  processing: "In elaborazione",
+  done: "Pronto",
   duplicate: "Già caricato",
-  error: "Non riuscito",
+  failed: "Non riuscito",
 } as const;
 
 const MODES = ["camera", "file", "manual"] as const;
@@ -243,7 +245,7 @@ export default function Add() {
             <Card key={q.id}>
               <Line
                 title={q.file.name ?? (q.file.uris.length > 1 ? "Foto in più parti" : "Foto")}
-                detail={q.error ?? STATUS[q.status]}
+                detail={q.errorCode ? extractionErrorMessage(q.errorCode) : STATUS[q.status]}
                 onPress={
                   q.receiptId
                     ? () =>
@@ -251,7 +253,7 @@ export default function Add() {
                     : undefined
                 }
               />
-              {q.status === "error" ? (
+              {q.status === "failed" ? (
                 <Button
                   kind="secondary" title="Riprova" onPress={() => uploadQueue.retry(q.id)}
                 />
@@ -260,7 +262,7 @@ export default function Add() {
                 <Button
                   kind="secondary"
                   title="Togli dall'elenco"
-                  onPress={() => uploadQueue.remove(q.id)}
+                  onPress={() => uploadQueue.dismiss(q.id)}
                 />
               ) : null}
             </Card>
