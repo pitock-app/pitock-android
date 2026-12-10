@@ -43,7 +43,8 @@ export function BackLink() {
  * Form di scontrino condiviso da correzione (ExtractionForm) e inserimento manuale (ManualEntryForm).
  * Validazione come la web (`validateManualForm`): gli errori compaiono al primo invio e poi si
  * aggiornano a ogni modifica. `onSave` riceve il form e il corpo già validato; se lancia, l'errore
- * compare sotto il pulsante. `savedAction`: azione del toast di salvataggio. `onChange`: modifica
+ * compare sotto il pulsante. `savedAction`: azione del toast di salvataggio (funzione: valutata
+ * quando parte il toast, dopo `onSave`). `onChange`: modifica
  * di un campo da parte dell'utente (l'evento `change` del `<form>`: non aggiungere o togliere righe
  * né "Calcola totale").
  */
@@ -56,7 +57,7 @@ export function ReceiptFormView({
   mode?: "edit" | "manual";
   submitLabel?: string;
   savedMessage?: string;
-  savedAction?: ToastOptions["action"];
+  savedAction?: ToastOptions["action"] | (() => ToastOptions["action"]);
   onChange?: () => void;
   /** Focus sull'Esercente all'apertura (link "Correggi"). */
   autoFocus?: boolean;
@@ -107,7 +108,9 @@ export function ReceiptFormView({
         setForm(next);
         setSubmitted(false);
       }
-      toast.success(savedMessage ?? (edit ? "Modifiche salvate." : "Scontrino salvato."), { action: savedAction });
+      toast.success(savedMessage ?? (edit ? "Modifiche salvate." : "Scontrino salvato."), {
+        action: typeof savedAction === "function" ? savedAction() : savedAction,
+      });
     } catch (err) {
       setError(errorMessage(err));
     } finally {

@@ -318,14 +318,17 @@ function ManualTab() {
   const client = useQueryClient();
   const [initial] = useState(() => manualFormDefaults());
   const [savedId, setSavedId] = useState<string | null>(null);
-  // L'azione del toast apre lo scontrino appena salvato anche se la riga sotto è già sparita.
+  // L'azione di ogni toast apre lo scontrino di quel salvataggio, anche dopo che la riga sotto è sparita.
   const lastId = useRef<string | null>(null);
   const openReceipt = (id: string) => router.push({ pathname: "/receipt/[id]", params: { id } });
   return (
     <View style={{ gap: 24 }}>
       <ReceiptFormView
         mode="manual" initial={initial} submitLabel="Salva scontrino" savedMessage="Scontrino salvato."
-        savedAction={{ label: "Apri scontrino", onClick: () => lastId.current && openReceipt(lastId.current) }}
+        savedAction={() => {
+          const id = lastId.current;
+          return id ? { label: "Apri scontrino", onClick: () => openReceipt(id) } : undefined;
+        }}
         onChange={() => setSavedId(null)}
         onSave={async (_form, input) => {
           setSavedId(null);

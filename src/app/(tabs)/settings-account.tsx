@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
-import { useState } from "react";
-import { Linking, Pressable, View } from "react-native";
+import { useRef, useState, type ComponentRef } from "react";
+import { Linking, Pressable, TextInput, View } from "react-native";
 import { Button, Field, Section, Skeleton, Txt } from "@/ui/components";
 import { Dialog, DialogActions } from "@/ui/dialog";
 import { toast } from "@/ui/toast";
@@ -30,12 +30,16 @@ function DeleteAccount() {
   const [open, setOpen] = useState(false);
   const [confirm, setConfirm] = useState("");
   const [mismatch, setMismatch] = useState(false);
+  const confirmRef = useRef<ComponentRef<typeof TextInput>>(null);
   const [error, setError] = useState<string | null>(null);
   const remove = useMutation({
     mutationFn: () => unwrap(api.DELETE("/v1/account", { body: { confirm: "ELIMINA" } })),
   });
   const submit = async () => {
-    if (confirm.trim() !== "ELIMINA") return setMismatch(true);
+    if (confirm.trim() !== "ELIMINA") {
+      setMismatch(true);
+      return confirmRef.current?.focus();
+    }
     setError(null);
     try {
       await remove.mutateAsync();
@@ -60,7 +64,7 @@ function DeleteAccount() {
         description="Tutti i tuoi dati vengono cancellati e non si possono recuperare. Per confermare scrivi ELIMINA."
       >
         <Field
-          label="Scrivi ELIMINA per confermare" autoFocus value={confirm} autoComplete="off" autoCapitalize="characters"
+          ref={confirmRef} label="Scrivi ELIMINA per confermare" autoFocus value={confirm} autoComplete="off" autoCapitalize="characters"
           spellCheck={false} autoCorrect={false} error={mismatch ? "Scrivi ELIMINA in maiuscolo per confermare." : undefined}
           onChangeText={(v) => { setConfirm(v); setMismatch(false); }} onSubmitEditing={() => void submit()}
         />
