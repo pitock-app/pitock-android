@@ -1,21 +1,29 @@
-import { Children, cloneElement, isValidElement, useState, type ReactElement, type ReactNode } from "react";
-import { useRef } from "react";
-import { PanResponder, Pressable, View, type LayoutChangeEvent } from "react-native";
+import { Children, cloneElement, isValidElement, useEffect, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
+import { Pressable, ScrollView, View, type LayoutChangeEvent } from "react-native";
 import { GestureDetector, usePanGesture, type PanGesture } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import Svg, {
   Circle, Defs, G, Line as SvgLine, LinearGradient, Path, Polyline, RadialGradient, Rect, Stop,
   Text as SvgText,
 } from "react-native-svg";
-import { money, percent } from "@/lib/format";
+import { addDays, addMonths } from "@/lib/analytics";
+import { percent } from "@/lib/format";
 import { readLayout, saveLayout } from "@/lib/preferences";
-import { Field, Select, Txt } from "./components";
+import {
+  formatCompactCurrency, formatCurrency as money, formatDayRange, formatPeriodKey, formatShortDay,
+} from "@/lib/shared/format";
+import { DataTable, DateField, Details, Field, ring, Select, Txt } from "./components";
+import { AnimatedNumber, BarList, ChartTooltip, GridLines, niceTicks, useCountUp, XAxisLabels, YAxisLabels } from "./charts";
+import { intensity, spendingCalendar, weekdayRhythm } from "@/lib/shared/insights";
+import { mixOklab } from "./color";
+import { GradientText } from "./gradient-text";
 import { Icon, type IconName } from "./icons";
-import { RADIUS, useTheme, type Theme } from "./theme";
+import { CSS_EASING, DURATION, EASING, animateIn, stagger } from "./motion";
+import { useTheme, type Theme } from "./theme";
+import { alpha, tokens } from "./tokens";
 
-/** Importo compatto sugli assi: "2K €", "600 €". */
-export const compact = (v: number) =>
-  Math.abs(v) >= 1000 ? `${Math.round(v / 1000)}K €` : `${Math.round(v)} €`;
+/** Importo compatto sugli assi, come `formatCompactCurrency` della web. */
+export const compact = (v: number) => formatCompactCurrency(v);
 
 /** Stessi colori fissi per categoria del sito (CATEGORY_COLORS), nella variante del tema. */
 const CATEGORIES = ["alimentari", "ristorazione", "carburante", "casa", "salute", "svago"];
@@ -27,29 +35,19 @@ function useWidth() {
   return [width, (e: LayoutChangeEvent) => setWidth(Math.round(e.nativeEvent.layout.width))] as const;
 }
 
-/** Tooltip come quello del sito: nome e valore, vicino al punto toccato o seguito col dito. */
-type TipState = { x: number; y: number; text: string };
-function Bubble({ tip, w }: { tip: TipState | null; w: number }) {
+/** Tooltip come quello del sito (ChartTooltip): "etichetta" e, se c'è, una riga "Importo : valore". */
+type TipState = { x: number; y: number; text: string; color?: string };
+function Bubble({ tip, w, h = 256 }: { tip: TipState | null; w: number; h?: number }) {
   const t = useTheme();
-  if (!tip || w <= 0) return null;
-  const bw = Math.min(240, w);
+  const parts = tip ? tip.text.split(" · ") : [];
+  const value = parts.length > 1 ? parts.pop()! : null;
   return (
-    <View
-      pointerEvents="none"
-      style={{
-        position: "absolute", top: Math.max(tip.y - 44, 0), left: Math.min(Math.max(tip.x - bw / 2, 0), w - bw),
-        width: bw, alignItems: "center", zIndex: 5,
-      }}
-    >
-      <View
-        style={{
-          paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, borderWidth: 1, borderColor: t.border,
-          backgroundColor: t.card, maxWidth: bw,
-        }}
-      >
-        <Txt size={13}>{tip.text}</Txt>
-      </View>
-    </View>
+    <ChartTooltip
+      point={tip && w > 0 ? { x: tip.x, y: tip.y } : null}
+      area={{ x: 0, y: 0, width: w, height: h }}
+      label={parts.join(" · ")}
+      items={value ? [{ name: "Importo", value, color: tip?.color ?? t.chart1 }] : []}
+    />
   );
 }
 
@@ -68,10 +66,11 @@ type Drag = {
 };
 const GAP = 16;
 
-/** Una card ordinabile: segue il dito dopo una pressione lunga sulla maniglia, le altre si spostano. */
+/** Una card ordinabile: segue il dito dopo 4px sulla maniglia, le altre si spostano (250ms ease). */
 function DragSlot({ index, drag, children }: { index: number; drag: Drag; children: ReactElement<ChartCardProps> }) {
+  const t = useTheme();
   const pan = usePanGesture({
-    runOnJS: true, activateAfterLongPress: 250,
+    runOnJS: true, minDistance: 4,
     onActivate: () => {
       drag.from.value = index; drag.to.value = index; drag.dy.value = 0;
       drag.shift.value = (drag.heights.current[index] ?? 0) + GAP;
@@ -101,21 +100,26 @@ function DragSlot({ index, drag, children }: { index: number; drag: Drag; childr
   });
   // Solo i valori condivisi entrano nel worklet: catturare `drag` congelerebbe anche `heights`.
   const { from: fromV, to: toV, dy: dyV, shift: shiftV } = drag;
+  // ring-2 ring-ring/40 shadow-xl della card trascinata: niente scala né opacità.
+  const lifted = `${ring(alpha(t.ring, 0.4), 2)}, ${tokens.shadow.xl}`;
   const style = useAnimatedStyle(() => {
     const from = fromV.value, to = toV.value;
     if (from === index) {
-      return { zIndex: 10, transform: [{ translateY: dyV.value }, { scale: 1.02 }], opacity: 0.95 };
+      return { zIndex: 10, transform: [{ translateY: dyV.value }], boxShadow: lifted };
     }
     let y = 0;
     if (from >= 0) {
       if (from < to && index > from && index <= to) y = -shiftV.value;
       else if (from > to && index >= to && index < from) y = shiftV.value;
     }
-    return { zIndex: 0, transform: [{ translateY: withTiming(y, { duration: 150 }) }], opacity: 1 };
+    return {
+      zIndex: 0, boxShadow: "0 0 0 0 transparent",
+      transform: [{ translateY: withTiming(y, { duration: 250, easing: EASING.css }) }],
+    };
   });
   return (
     <Animated.View
-      style={style}
+      style={[{ borderRadius: tokens.radius.xl }, style]}
       onLayout={(e: LayoutChangeEvent) => { drag.heights.current[index] = e.nativeEvent.layout.height; }}
     >
       {cloneElement(children, { gesture: pan })}
@@ -123,7 +127,7 @@ function DragSlot({ index, drag, children }: { index: number; drag: Drag; childr
   );
 }
 
-/** Titolo di gruppo: icona su fondo ambra, titolo e riga di spiegazione. */
+/** Gruppo di grafici: icona su fondo ambra, titolo, una riga di spiegazione; entra con fade + y16 (700ms). */
 export function DashSection({
   icon, title, description, children,
 }: { icon: IconName; title: string; description: string; children: ReactNode }) {
@@ -152,30 +156,31 @@ export function DashSection({
     items[slot] = <DragSlot key={title} index={n} drag={drag}>{card}</DragSlot>;
   });
   return (
-    <View style={{ gap: GAP }}>
+    <Animated.View style={[{ gap: GAP }, animateIn({ duration: DURATION.enter700, y: 16 })]}>
       <View style={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }}>
         <View
           style={{
-            width: 36, height: 36, borderRadius: 12, backgroundColor: t.brandSoft,
+            width: 36, height: 36, borderRadius: tokens.radius.xl, backgroundColor: t.brandSoft,
             alignItems: "center", justifyContent: "center",
           }}
         >
-          <Icon name={icon} size={18} color={t.warn} />
+          <Icon name={icon} size={18} color={mixOklab(t.brand, t.foreground, 0.7)} />
         </View>
         <View style={{ flex: 1 }}>
-          <Txt size={18} bold accessibilityRole="header">{title}</Txt>
-          <Txt size={14} tone="muted">{description}</Txt>
+          <Txt size="lg" weight="semibold" tracking="tight" accessibilityRole="header">{title}</Txt>
+          <Txt size="sm" tone="muted">{description}</Txt>
         </View>
       </View>
       {items}
-    </View>
+    </Animated.View>
   );
 }
 
-const Grip = ({ color }: { color: string }) => (
-  <Svg width={14} height={18} viewBox="0 0 14 18">
-    {[3, 9, 15].map((y) => [3, 11].map((x) => <Circle key={`${x}${y}`} cx={x} cy={y} r={1.4} fill={color} />))}
-  </Svg>
+/** Pulsante quadrato dell'header della card (CARD_CONTROL): 44, rounded-md, icona 16 muted. */
+const CardControl = ({ children }: { children: ReactNode }) => (
+  <View style={{ width: 44, height: 44, borderRadius: tokens.radius.md, alignItems: "center", justifyContent: "center" }}>
+    {children}
+  </View>
 );
 
 /** Riquadro di un grafico: maniglia, titolo, descrizione, freccia per chiuderlo e "Dati del grafico". */
@@ -191,7 +196,6 @@ export function ChartCard({
   const t = useTheme();
   // Card chiuse ricordate sul dispositivo, per titolo (come `collapsed` del sito).
   const [closed, setClosed] = useState(() => readLayout().closed.includes(title));
-  const [rows, setRows] = useState(false);
   const toggle = () => {
     const layout = readLayout();
     saveLayout({ ...layout, closed: closed ? layout.closed.filter((x) => x !== title) : [...layout.closed, title] });
@@ -200,44 +204,51 @@ export function ChartCard({
   return (
     <View
       style={{
-        backgroundColor: t.card, borderColor: t.border, borderWidth: 1, borderRadius: RADIUS.card,
+        backgroundColor: t.card, borderColor: t.border, borderWidth: 1, borderRadius: tokens.radius.xl,
         padding: 16, gap: 12,
       }}
     >
       <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
-        {/* Maniglia: tieni premuto e trascina per spostare la card nel gruppo. */}
         {gesture ? (
           <GestureDetector gesture={gesture}>
             <View
-              accessible accessibilityLabel={`Sposta «${title}»`} accessibilityHint="Tieni premuto e trascina"
-              style={{ padding: 8, margin: -8 }}
+              accessible accessibilityRole="button" accessibilityLabel={`Sposta «${title}»`}
+              accessibilityHint="Trascina per spostare la card" collapsable={false}
+              style={{ marginVertical: -8, marginLeft: -8 }}
             >
-              <Grip color={t.muted} />
+              <CardControl><Icon name="grip-vertical" size={16} color={t.mutedForeground} /></CardControl>
             </View>
           </GestureDetector>
-        ) : <Grip color={t.muted} />}
-        <View style={{ flex: 1 }}>
-          <Txt bold size={16}>{title}</Txt>
-          {closed ? null : <Txt tone="muted" size={14}>{description}</Txt>}
+        ) : null}
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Txt weight="semibold">{title}</Txt>
+          {closed ? null : <Txt size="sm" tone="muted">{description}</Txt>}
         </View>
         <Pressable
-          accessibilityRole="button" accessibilityLabel={`${closed ? "Apri" : "Chiudi"} «${title}»`}
-          onPress={toggle} hitSlop={8}
-          style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center", marginRight: -4 }}
+          accessibilityRole="button" accessibilityState={{ expanded: !closed }}
+          accessibilityLabel={`${closed ? "Apri" : "Chiudi"} «${title}»`}
+          onPress={toggle} style={{ marginVertical: -8, marginRight: -8 }}
         >
-          <Txt tone="muted" size={18} style={{ transform: [{ rotate: closed ? "-90deg" : "0deg" }] }}>⌄</Txt>
+          <CardControl>
+            <Animated.View
+              style={{
+                transform: [{ rotate: closed ? "-90deg" : "0deg" }],
+                transitionProperty: "transform", transitionDuration: DURATION.base,
+                transitionTimingFunction: CSS_EASING.standard,
+              }}
+            >
+              <Icon name="chevron-down" size={16} color={t.mutedForeground} />
+            </Animated.View>
+          </CardControl>
         </Pressable>
       </View>
       {closed ? null : (
         <>
           {children}
           {table ? (
-            <View>
-              <Pressable onPress={() => setRows(!rows)} style={{ minHeight: 44, justifyContent: "center" }}>
-                <Txt tone="muted" size={14}>{rows ? "▼" : "▶"}  Dati del grafico</Txt>
-              </Pressable>
-              {rows ? table : null}
-            </View>
+            <Details summary="Dati del grafico">
+              <ScrollView nestedScrollEnabled overScrollMode="never" style={{ maxHeight: 288 }}>{table}</ScrollView>
+            </Details>
           ) : null}
         </>
       )}
@@ -245,173 +256,214 @@ export function ChartCard({
   );
 }
 
-/** Tabella dei dati sotto il grafico: prima colonna a sinistra, numeri a destra. */
+/** Tabella dei dati sotto il grafico (DataTable della web): la prima riga è l'intestazione. */
 export function DataRows({ rows }: { rows: string[][] }) {
-  const t = useTheme();
   return (
-    <View>
-      {rows.map((r, i) => (
-        <View
-          key={i}
-          style={{
-            flexDirection: "row", gap: 12, paddingVertical: 6,
-            borderBottomWidth: i === rows.length - 1 ? 0 : 1, borderBottomColor: t.border,
-          }}
-        >
-          {r.map((cell, j) => (
-            <Txt key={j} size={14} bold={i === 0} style={{ flex: j === 0 ? 1 : 0, textAlign: j === 0 ? "left" : "right" }}>
-              {cell}
-            </Txt>
-          ))}
-        </View>
-      ))}
-    </View>
+    <DataTable
+      headers={rows[0] ?? []}
+      rows={rows.slice(1).map((cells, i) => ({ key: `${i}-${cells[0]}`, cells }))}
+    />
   );
 }
 
-/** Spesa del periodo: totale in grande, tre misure e andamento giorno per giorno a tutta larghezza. */
+/** Aurora ambra e blu del fondo dell'hero e tinta delle pillole: radial-gradient a raggi fissi in dp. */
+function Radial({
+  id, w, h, at, rx, ry, color, opacity, stop,
+}: { id: string; w: number; h: number; at: "left" | "right"; rx: number; ry: number; color: string; opacity: number; stop: number }) {
+  return (
+    <Svg style={{ position: "absolute", top: 0, left: 0 }} width={w} height={h} pointerEvents="none">
+      <Defs>
+        <RadialGradient id={id} gradientUnits="userSpaceOnUse" cx={at === "left" ? 0 : w} cy={0} rx={rx} ry={ry} fx={at === "left" ? 0 : w} fy={0}>
+          <Stop offset={0} stopColor={color} stopOpacity={opacity} />
+          <Stop offset={stop} stopColor={color} stopOpacity={0} />
+        </RadialGradient>
+      </Defs>
+      <Rect width={w} height={h} fill={`url(#${id})`} />
+    </Svg>
+  );
+}
+
+/** Spesa del periodo (.dash-hero): totale in grande, tre misure e andamento giorno per giorno a filo. */
 export function Hero({
   total, subtitle, items, series, labels,
 }: {
-  total: string; subtitle: string; series: number[]; labels?: string[];
-  items: { icon: IconName; label: string; value: string }[];
+  total: number; subtitle: string; series: number[]; labels?: string[];
+  items: { icon: IconName; label: string; value: number; format: (v: number) => string }[];
 }) {
   const t = useTheme();
+  const dark = t.scheme === "dark";
   const [w, onLayout] = useWidth();
+  const [box, setBox] = useState({ w: 0, h: 0 });
   const h = 96;
   const max = Math.max(...series, 0.01);
   const x = (i: number) => (i / Math.max(series.length - 1, 1)) * w;
-  const y = (v: number) => 6 + (h - 8) * (1 - v / max);
+  const y = (v: number) => 4 + (h - 4) * (1 - v / max);
   const [sel, setSel] = useState<number | null>(null);
   const scrub = useScrub((px) =>
     setSel(Math.min(Math.max(Math.round((px / Math.max(w, 1)) * (series.length - 1)), 0), series.length - 1)));
-  // Curva morbida: punti medi come controlli, come la "monotone" del sito.
+  // Curva morbida (monotone di recharts): punti medi come controlli.
   const path = series.reduce((d, v, i) => {
     if (i === 0) return `M ${x(0)} ${y(v)}`;
     const mx = (x(i - 1) + x(i)) / 2;
     return `${d} C ${mx} ${y(series[i - 1]!)} ${mx} ${y(v)} ${x(i)} ${y(v)}`;
   }, "");
+  const rows: (typeof items)[] = [];
+  for (let i = 0; i < items.length; i += 2) rows.push(items.slice(i, i + 2));
+  const totalValue = useCountUp(total);
   return (
-    <View
-      style={{
-        borderRadius: 18, borderWidth: 1, borderColor: t.border, backgroundColor: t.card,
-        overflow: "hidden",
-      }}
+    <Animated.View
+      onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
+      style={[
+        {
+          borderRadius: tokens.radius["2xl"], borderWidth: 1, borderColor: t.border, backgroundColor: t.card,
+          overflow: "hidden",
+          boxShadow: dark
+            ? `inset 0 1px 0 0 rgba(255,255,255,0.06), 0 24px 60px -24px ${alpha(t.brand, 0.35)}`
+            : `inset 0 1px 0 0 ${alpha(tokens.palette.white, 0.6)}, 0 20px 50px -24px ${alpha(t.brand, 0.45)}`,
+        },
+        animateIn({ duration: DURATION.enter500, y: 8 }),
+      ]}
     >
-      <Svg style={{ position: "absolute", top: 0, left: 0 }} width="100%" height={220}>
-        <Defs>
-          <RadialGradient id="hero" cx="0%" cy="0%" rx="100%" ry="100%" fx="0%" fy="0%">
-            <Stop offset="0" stopColor={t.brand} stopOpacity={0.22} />
-            <Stop offset="0.6" stopColor={t.brand} stopOpacity={0} />
-          </RadialGradient>
-        </Defs>
-        <Rect width="100%" height={220} fill="url(#hero)" />
-      </Svg>
-      <View style={{ padding: 20, gap: 16 }}>
+      {box.w > 0 ? (
+        <>
+          <Radial id="hero-a" w={box.w} h={box.h} at="left" rx={960} ry={288} color={t.brand} opacity={0.22} stop={0.6} />
+          <Radial id="hero-b" w={box.w} h={box.h} at="right" rx={640} ry={256} color={t.series1} opacity={0.16} stop={0.65} />
+        </>
+      ) : null}
+      <View style={{ padding: 20, paddingBottom: series.length > 1 ? 0 : 20, gap: 20 }}>
         <View>
           <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
             <Icon name="wallet" size={16} color={t.brand} />
-            <Txt tone="muted" size={14} bold>Totale speso</Txt>
+            <Txt size="sm" weight="medium" tone="muted">Totale speso</Txt>
           </View>
-          <Txt bold size={36} style={{ marginTop: 4 }}>{total}</Txt>
-          <Txt tone="muted" size={14} style={{ marginTop: 6 }}>{subtitle}</Txt>
+          <GradientText
+            size="4xl" weight="bold" tracking="tight"
+            gradient={`linear-gradient(100deg, ${t.foreground} 30%, ${mixOklab(t.brand, t.foreground, 0.85)})`}
+            style={{ marginTop: 4, fontVariant: ["tabular-nums"] }}
+          >
+            {money(totalValue)}
+          </GradientText>
+          <Txt size="sm" tone="muted" style={{ marginTop: 8 }}>{subtitle}</Txt>
         </View>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-          {items.map((it) => (
-            <View
-              key={it.label}
-              style={{
-                width: "48.5%", borderRadius: 14, borderWidth: 1, borderColor: t.border,
-                backgroundColor: `${t.bg}99`, padding: 12, gap: 4,
-              }}
-            >
-              <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
-                <Icon name={it.icon} size={14} color={t.muted} />
-                <Txt size={12} tone="muted">{it.label}</Txt>
-              </View>
-              <Txt bold size={18}>{it.value}</Txt>
+        <View style={{ gap: 8 }}>
+          {rows.map((row, r) => (
+            <View key={r} style={{ flexDirection: "row", gap: 8 }}>
+              {row.map((it) => (
+                <View
+                  key={it.label}
+                  style={{
+                    flex: 1, minWidth: 0, borderRadius: tokens.radius.xl, borderWidth: 1, borderColor: t.border,
+                    backgroundColor: alpha(t.background, 0.6), padding: 12,
+                  }}
+                >
+                  <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
+                    <Icon name={it.icon} size={14} color={t.mutedForeground} />
+                    <Txt size="xs" tone="muted">{it.label}</Txt>
+                  </View>
+                  <AnimatedNumber
+                    value={it.value} format={it.format} size="lg" weight="semibold"
+                    style={{ marginTop: 4, fontVariant: ["tabular-nums"] }}
+                  />
+                </View>
+              ))}
+              {row.length === 1 ? <View style={{ flex: 1 }} /> : null}
             </View>
           ))}
         </View>
       </View>
       {series.length > 1 ? (
         <GestureDetector gesture={scrub}>
-        <View onLayout={onLayout} collapsable={false} style={{ height: h }}>
-          <Bubble
-            tip={sel !== null ? { x: x(sel), y: y(series[sel]!), text: `${labels?.[sel] ?? ""}${labels?.[sel] ? " · " : ""}${money(series[sel]!)}` } : null}
-            w={w}
-          />
-          {w > 0 ? (
-            <Svg width={w} height={h}>
-              <Defs>
-                <LinearGradient id="area" x1="0" y1="0" x2="0" y2="1">
-                  <Stop offset="0" stopColor={t.brand} stopOpacity={0.45} />
-                  <Stop offset="1" stopColor={t.brand} stopOpacity={0} />
-                </LinearGradient>
-              </Defs>
-              <Path d={`${path} L ${w} ${h} L 0 ${h} Z`} fill="url(#area)" />
-              <Path d={path} fill="none" stroke={t.brand} strokeWidth={2} />
-              {sel !== null ? (
-                <G>
-                  <SvgLine x1={x(sel)} x2={x(sel)} y1={0} y2={h} stroke={t.brand} strokeOpacity={0.4} />
-                  <Circle cx={x(sel)} cy={y(series[sel]!)} r={4} fill={t.brand} stroke={t.card} strokeWidth={2} />
-                </G>
-              ) : null}
-            </Svg>
-          ) : null}
-        </View>
+          <View onLayout={onLayout} collapsable={false} style={{ height: h, marginTop: 16 }}>
+            <Bubble
+              tip={sel !== null ? { x: x(sel), y: y(series[sel]!), text: `${labels?.[sel] ?? ""} · ${money(series[sel]!)}` } : null}
+              w={w} h={h}
+            />
+            {w > 0 ? (
+              <Svg width={w} height={h}>
+                <Defs>
+                  <LinearGradient id="area" x1="0" y1="0" x2="0" y2="1">
+                    <Stop offset="0" stopColor={t.chart1} stopOpacity={0.45} />
+                    <Stop offset="1" stopColor={t.chart1} stopOpacity={0} />
+                  </LinearGradient>
+                </Defs>
+                <Path d={`${path} L ${w} ${h} L 0 ${h} Z`} fill="url(#area)" />
+                <Path d={path} fill="none" stroke={t.chart1} strokeWidth={2} />
+                {sel !== null ? (
+                  <SvgLine x1={x(sel)} x2={x(sel)} y1={0} y2={h} stroke={t.chart1} strokeOpacity={0.4} />
+                ) : null}
+              </Svg>
+            ) : null}
+          </View>
         </GestureDetector>
       ) : null}
-    </View>
+    </Animated.View>
   );
 }
 
-/** "Momenti del periodo": schede in fila da scorrere di lato. */
+/** Pillola dei "momenti del periodo" (.dash-pill): tinta della serie, ingresso sfalsato, link se `onPress`. */
 export function HighlightCard({
-  icon, label, value, detail, tint,
-}: { icon: IconName; label: string; value: string; detail?: string; tint?: string }) {
+  icon, label, value, detail, tone, index = 0, onPress,
+}: { icon: IconName; label: string; value: string; detail?: string; tone: string; index?: number; onPress?: () => void }) {
   const t = useTheme();
+  const [pressed, setPressed] = useState(false);
+  const [box, setBox] = useState({ w: 0, h: 0 });
+  const lift = pressed && Boolean(onPress);
+  const text = value.charAt(0).toUpperCase() + value.slice(1);
   return (
-    <View
-      style={{
-        width: 208, borderRadius: 16, borderWidth: 1, borderColor: t.border,
-        backgroundColor: t.card, padding: 16, gap: 8,
-      }}
-    >
-      <View
-        style={{
-          width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center",
-          backgroundColor: tint ?? t.brandSoft,
-        }}
+    <Animated.View style={[{ minWidth: 176 }, animateIn({ duration: DURATION.enter500, y: 12, delay: stagger(index), fill: "both" })]}>
+      <Pressable
+        disabled={!onPress} onPress={onPress} accessibilityRole={onPress ? "link" : undefined}
+        onPressIn={() => setPressed(true)} onPressOut={() => setPressed(false)}
       >
-        <Icon name={icon} size={18} color={t.warn} />
-      </View>
-      <View>
-        <Txt size={13} tone="muted">{label}</Txt>
-        <Txt bold size={18} numberOfLines={1}>{value}</Txt>
-        {detail ? <Txt size={13} tone="muted" numberOfLines={1}>{detail}</Txt> : null}
-      </View>
-    </View>
+        <Animated.View
+          onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
+          style={{
+            minWidth: 176, borderRadius: tokens.radius["2xl"], borderWidth: 1, borderColor: t.border,
+            backgroundColor: t.card, padding: 16, overflow: "hidden",
+            transform: [{ translateY: lift ? -2 : 0 }],
+            boxShadow: lift ? `0 12px 30px -16px ${alpha(tone, 0.6)}` : "0 0 0 0 transparent",
+            transitionProperty: ["transform", "boxShadow"], transitionDuration: DURATION.slow,
+            transitionTimingFunction: CSS_EASING.css,
+          }}
+        >
+          {box.w > 0 ? <Radial id={`pill-${index}`} w={box.w} h={box.h} at="right" rx={224} ry={128} color={tone} opacity={0.18} stop={0.7} /> : null}
+          <View style={{ width: 36, height: 36, borderRadius: tokens.radius.full, alignItems: "center", justifyContent: "center", backgroundColor: alpha(tone, 0.22) }}>
+            <Icon name={icon} size={18} color={tone} />
+          </View>
+          <Txt size="xs" weight="medium" tone="muted" style={{ marginTop: 12 }}>{label}</Txt>
+          <Txt size="lg" weight="semibold" numberOfLines={2} style={{ marginTop: 2, lineHeight: 18 * tokens.leading.tight }}>{text}</Txt>
+          {detail ? <Txt size="xs" tone="muted" numberOfLines={1} style={{ marginTop: 4 }}>{detail}</Txt> : null}
+        </Animated.View>
+      </Pressable>
+    </Animated.View>
   );
 }
 
-/** Legenda in riga: tratto pieno, tratteggiato o sottile. */
+/** Legenda in riga (xs): campione 16×2 pieno o tratteggiato e etichetta. */
 function Legend({ items }: { items: { label: string; color: string; dash?: boolean }[] }) {
   return (
-    <View style={{ flexDirection: "row", gap: 16, flexWrap: "wrap", justifyContent: "center" }}>
+    <View style={{ flexDirection: "row", gap: 16, flexWrap: "wrap" }}>
       {items.map((i) => (
         <View key={i.label} style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
-          <Svg width={18} height={4}>
-            <SvgLine x1={0} y1={2} x2={18} y2={2} stroke={i.color} strokeWidth={2} strokeDasharray={i.dash ? "4 3" : undefined} />
+          <Svg width={16} height={2}>
+            <SvgLine x1={0} y1={1} x2={16} y2={1} stroke={i.color} strokeWidth={2} strokeDasharray={i.dash ? "5 4" : undefined} />
           </Svg>
-          <Txt size={13}>{i.label}</Txt>
+          <Txt size="xs">{i.label}</Txt>
         </View>
       ))}
     </View>
   );
 }
 
-/** Linea cumulata con assi, griglia, proiezione tratteggiata e media. */
+/** Griglia, assi e tacche comuni dei grafici cartesiani (margini 8/8/0/0, Y largo 56, X alto 30). */
+function plot(w: number, H: number, max: number) {
+  const L = 56, R = 8, T = 8, B = 30;
+  const ticks = niceTicks(max);
+  const top = ticks[ticks.length - 1] || 1;
+  return { L, R, T, B, ticks, y: (v: number) => T + (H - T - B) * (1 - v / top), right: w - R, bottom: H - B };
+}
+
+/** Linea cumulata con assi, griglia, proiezione tratteggiata e media (ForecastCard della web). */
 export function AxisLine({
   actual, steps, projected, average, xLabels, label, showProjection = true, path, dayLabels,
 }: {
@@ -424,155 +476,146 @@ export function AxisLine({
 }) {
   const t = useTheme();
   const [w, onLayout] = useWidth();
-  const H = 190, L = 48, R = 8, T = 8, B = 24;
-  const max = Math.max(...actual, projected, average ?? 0, 1);
-  const top = niceMax(max);
+  const H = 160;
+  const max = Math.max(...actual, projected, average ?? 0, 0);
+  const { L, R, T, ticks, y, right, bottom } = plot(w, H, max);
   const x = (i: number) => L + (i / Math.max(steps - 1, 1)) * (w - L - R);
-  const y = (v: number) => T + (H - T - B) * (1 - v / top);
   const last = actual.length - 1;
-  const ticks = [0, 1, 2, 3, 4].map((k) => (top * k) / 4);
   const [sel, setSel] = useState<number | null>(null);
   const scrub = useScrub((px) =>
     setSel(Math.min(Math.max(Math.round(((px - L) / Math.max(w - L - R, 1)) * (steps - 1)), 0), steps - 1)));
   const spent = sel !== null && sel <= last ? actual[sel]! : null;
   const proj = sel !== null && showProjection ? path?.find(([i]) => i === sel)?.[1] ?? null : null;
-  const tip = sel !== null && (spent !== null || proj !== null)
-    ? {
-        x: x(sel), y: y(spent ?? proj!),
-        text: [dayLabels?.[sel], spent !== null ? `Speso ${money(spent)}` : null, proj !== null ? `Proiezione ${money(proj)}` : null]
-          .filter(Boolean).join(" · "),
-      }
-    : null;
+  const items = [
+    ...(spent !== null ? [{ name: "Speso", value: money(spent), color: t.chart1 }] : []),
+    ...(proj !== null ? [{ name: "Proiezione", value: money(proj), color: t.chart1 }] : []),
+  ];
   return (
     <View onLayout={onLayout} accessible accessibilityRole="image" accessibilityLabel={label} style={{ gap: 12 }}>
       <GestureDetector gesture={scrub}>
-      <View collapsable={false}>
-      <Bubble tip={tip} w={w} />
-      {w > 0 ? (
-        <Svg width={w} height={H}>
-          {ticks.map((v) => (
-            <G key={v}>
-              <SvgLine x1={L} x2={w - R} y1={y(v)} y2={y(v)} stroke={t.border} strokeWidth={1} />
-              <SvgText fontFamily="sans-serif" x={L - 6} y={y(v) + 4} fontSize={12} fill={t.muted} textAnchor="end">{compact(v)}</SvgText>
-            </G>
-          ))}
-          {average !== null ? (
-            <SvgLine x1={L} x2={w - R} y1={y(average)} y2={y(average)} stroke={t.muted} strokeWidth={1.5} opacity={0.6} />
+        <View collapsable={false} style={{ height: H }}>
+          {w > 0 ? (
+            <>
+              <Svg width={w} height={H}>
+                <GridLines ys={ticks.map(y)} x1={L} x2={right} />
+                <YAxisLabels ticks={ticks} y={y} format={compact} />
+                {average !== null ? (
+                  <SvgLine x1={L} x2={right} y1={y(average)} y2={y(average)} stroke={t.mutedForeground} strokeWidth={1.5} opacity={0.6} />
+                ) : null}
+                <Polyline points={actual.map((v, i) => `${x(i)},${y(v)}`).join(" ")} fill="none" stroke={t.chart1} strokeWidth={2} />
+                {showProjection && last >= 0 ? (
+                  <Polyline
+                    points={
+                      path?.length
+                        ? path.map(([i, v]) => `${x(i)},${y(v)}`).join(" ")
+                        : `${x(last)},${y(actual[last]!)} ${x(steps - 1)},${y(projected)}`
+                    }
+                    fill="none" stroke={t.chart1} strokeWidth={2} strokeDasharray="5 4"
+                  />
+                ) : null}
+                <XAxisLabels axisLine x1={L} x2={right} top={bottom} items={xLabels.map(([i, text]) => ({ x: x(i), label: text }))} />
+                {sel !== null && items.length ? (
+                  <SvgLine x1={x(sel)} x2={x(sel)} y1={T} y2={bottom} stroke={t.chart1} strokeOpacity={0.4} />
+                ) : null}
+              </Svg>
+              <ChartTooltip
+                point={sel !== null && items.length ? { x: x(sel), y: y(spent ?? proj!) } : null}
+                area={{ x: L, y: T, width: w - L - R, height: bottom - T }}
+                label={sel !== null ? dayLabels?.[sel] ?? "" : ""} items={items}
+              />
+            </>
           ) : null}
-          <Polyline points={actual.map((v, i) => `${x(i)},${y(v)}`).join(" ")} fill="none" stroke={t.brand} strokeWidth={2} />
-          {showProjection && last >= 0 ? (
-            <Polyline
-              points={
-                path?.length
-                  ? path.map(([i, v]) => `${x(i)},${y(v)}`).join(" ")
-                  : `${x(last)},${y(actual[last]!)} ${x(steps - 1)},${y(projected)}`
-              }
-              fill="none" stroke={t.brand} strokeWidth={2} strokeDasharray="5 4"
-            />
-          ) : null}
-          {xLabels.map(([i, text]) => (
-            <SvgText fontFamily="sans-serif"
-              key={text} x={Math.min(Math.max(x(i), L + 12), w - R - 14)} y={H - 6} fontSize={12}
-              fill={t.muted} textAnchor="middle"
-            >
-              {text}
-            </SvgText>
-          ))}
-          {tip ? <SvgLine x1={x(sel!)} x2={x(sel!)} y1={T} y2={H - B} stroke={t.brand} strokeOpacity={0.4} /> : null}
-        </Svg>
-      ) : <View style={{ height: H }} />}
-      </View>
+        </View>
       </GestureDetector>
       <Legend
         items={[
-          { label: "Speso", color: t.brand },
-          ...(showProjection ? [{ label: "Proiezione", color: t.brand, dash: true }] : []),
-          ...(average !== null ? [{ label: "Spesa media", color: t.muted }] : []),
+          { label: "Speso", color: t.chart1 },
+          ...(showProjection ? [{ label: "Proiezione", color: t.chart1, dash: true }] : []),
+          ...(average !== null ? [{ label: "Spesa media", color: t.mutedForeground }] : []),
         ]}
       />
     </View>
   );
 }
 
-/** Fine asse con quattro intervalli da un passo tondo (150, 600…), come gli assi del sito. */
-function niceMax(v: number) {
-  const raw = v / 4;
-  const mag = 10 ** Math.floor(Math.log10(raw));
-  const n = raw / mag;
-  return ([1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((c) => c >= n - 1e-9) ?? 10) * mag * 4;
-}
-
-/** Barre verticali per periodo, con griglia e importi compatti sull'asse. */
+/** Barre verticali per periodo (BarChart h-64, maxBarSize 36, raggio [4,4,0,0], cursore banda muted .6). */
 export function ColumnChart({
   points,
-}: { points: { label: string; value: number; parts?: { value: number; color: string; opacity?: number }[] }[] }) {
+}: {
+  points: { label: string; title?: string; value: number; parts?: { value: number; color: string; opacity?: number }[] }[];
+}) {
   const t = useTheme();
   const [w, onLayout] = useWidth();
   const [sel, setSel] = useState<number | null>(null);
-  const H = 256, L = 52, R = 8, T = 8, B = 26;
-  const top = niceMax(Math.max(...points.map((p) => p.value), 1));
-  const ticks = [0, 1, 2, 3, 4].map((k) => (top * k) / 4);
+  const H = 256;
+  const { L, R, T, ticks, y, right, bottom } = plot(w, H, Math.max(...points.map((p) => p.value), 0));
   const inner = w - L - R;
   const step = inner / Math.max(points.length, 1);
-  const bar = Math.min(36, step * 0.7);
-  const y = (v: number) => T + (H - T - B) * (1 - v / top);
-  // Meno etichette se non c'è posto: una ogni `skip` colonne.
-  const skip = Math.max(1, Math.ceil(points.length / Math.max(Math.floor(inner / 52), 1)));
+  const bar = Math.min(36, step * 0.8);
+  // Etichette senza sovrapporsi (minTickGap 8, preserveEnd): una ogni `skip` colonne, dall'ultima.
+  const widest = Math.max(...points.map((p) => p.label.length), 1) * 6.5 + 8;
+  const skip = Math.max(1, Math.ceil(widest / Math.max(step, 1)));
   const scrub = useScrub((px) => setSel(Math.min(Math.max(Math.floor((px - L) / step), 0), points.length - 1)));
   const p = sel !== null ? points[sel] : undefined;
-  const tip = p && sel !== null
-    ? { x: L + step * sel + step / 2, y: y(p.value), text: `${p.label} · ${money(p.value)}` }
-    : null;
+  const cx = (i: number) => L + step * i + step / 2;
   return (
     <View onLayout={onLayout} accessible accessibilityRole="image" accessibilityLabel="Spesa per periodo">
       <GestureDetector gesture={scrub}>
-      <View collapsable={false}>
-      <Bubble tip={tip} w={w} />
-      {w > 0 ? (
-        <Svg width={w} height={H}>
-          {ticks.map((v) => (
-            <G key={v}>
-              <SvgLine x1={L} x2={w - R} y1={y(v)} y2={y(v)} stroke={t.border} strokeWidth={1} />
-              <SvgText fontFamily="sans-serif" x={L - 8} y={y(v) + 4} fontSize={12} fill={t.muted} textAnchor="end">{compact(v)}</SvgText>
-            </G>
-          ))}
-          {points.map((p, i) => {
-            const cx = L + step * i + step / 2;
-            return (
-              <G key={p.label}>
-                {p.parts ? (
-                  (() => {
-                    let acc = 0;
-                    return p.parts.map((part, k) => {
-                      const y0 = y(acc), y1 = y(acc + part.value);
-                      acc += part.value;
-                      return (
-                        <Rect
-                          key={k} x={cx - bar / 2} y={y1} width={bar} height={Math.max(y0 - y1 - 1, 0)}
-                          fill={part.color} opacity={part.opacity ?? 1}
-                        />
-                      );
-                    });
-                  })()
-                ) : (
-                  <Rect
-                    x={cx - bar / 2} y={y(p.value)} width={bar} height={Math.max(y(0) - y(p.value), 0)}
-                    rx={4} fill={t.primary}
-                  />
-                )}
-                {i % skip === 0 ? (
-                  <SvgText fontFamily="sans-serif" x={cx} y={H - 6} fontSize={12} fill={t.muted} textAnchor="middle">{p.label}</SvgText>
+        <View collapsable={false} style={{ height: H }}>
+          {w > 0 ? (
+            <>
+              <Svg width={w} height={H}>
+                <GridLines ys={ticks.map(y)} x1={L} x2={right} />
+                <YAxisLabels ticks={ticks} y={y} format={compact} />
+                {sel !== null && !points[sel]?.parts ? (
+                  <Rect x={L + step * sel} y={T} width={step} height={bottom - T} fill={t.muted} opacity={0.6} />
                 ) : null}
-                <Rect
-                  x={cx - step / 2} y={T} width={step} height={H - T - B} fill="transparent"
-                  onPress={() => setSel(sel === i ? null : i)}
+                {points.map((q, i) => (
+                  <G key={`${q.label}-${i}`}>
+                    {q.parts ? (
+                      (() => {
+                        let acc = 0;
+                        return q.parts.map((part, k) => {
+                          const y0 = y(acc), y1 = y(acc + part.value);
+                          acc += part.value;
+                          return (
+                            <Rect
+                              key={k} x={cx(i) - bar / 2} y={y1} width={bar} height={Math.max(y0 - y1, 0)}
+                              fill={part.color} opacity={part.opacity ?? 1} stroke={t.card} strokeWidth={2}
+                            />
+                          );
+                        });
+                      })()
+                    ) : (
+                      <Path
+                        fill={t.chart2}
+                        d={(() => {
+                          const top = y(q.value), r = Math.min(4, bar / 2, Math.max(bottom - top, 0));
+                          const x0 = cx(i) - bar / 2, x1 = cx(i) + bar / 2;
+                          return `M ${x0} ${bottom} V ${top + r} Q ${x0} ${top} ${x0 + r} ${top} H ${x1 - r} Q ${x1} ${top} ${x1} ${top + r} V ${bottom} Z`;
+                        })()}
+                      />
+                    )}
+                    <Rect
+                      x={L + step * i} y={T} width={step} height={bottom - T} fill="transparent"
+                      onPress={() => setSel(sel === i ? null : i)}
+                    />
+                  </G>
+                ))}
+                <XAxisLabels
+                  axisLine x1={L} x2={right} top={bottom}
+                  items={points.flatMap((q, i) => ((points.length - 1 - i) % skip === 0 ? [{ x: cx(i), label: q.label }] : []))}
                 />
-              </G>
-            );
-          })}
-        </Svg>
-      ) : <View style={{ height: H }} />}
-      </View>
+              </Svg>
+              <ChartTooltip
+                point={p && sel !== null ? { x: cx(sel), y: y(p.value) } : null}
+                area={{ x: L, y: T, width: inner, height: bottom - T }}
+                label={p ? p.title ?? p.label : ""}
+                items={p ? [{ name: "Importo", value: money(p.value), color: t.chart2 }] : []}
+              />
+            </>
+          ) : null}
+        </View>
       </GestureDetector>
     </View>
   );
@@ -647,12 +690,15 @@ export function Donut({
         {slices.map((s) => (
           <Pressable
             key={s.key} disabled={!onPress} onPress={() => onPress?.(s.key)} accessibilityRole={onPress ? "button" : undefined}
-            style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 36, paddingHorizontal: 4 }}
+            style={({ pressed }) => ({
+              flexDirection: "row", alignItems: "center", gap: 8, minHeight: 36, paddingHorizontal: 4,
+              borderRadius: tokens.radius.lg, backgroundColor: pressed && onPress ? alpha(t.muted, 0.6) : "transparent",
+            })}
           >
-            <View style={{ width: 12, height: 12, borderRadius: 3, backgroundColor: s.color }} />
-            <Txt style={{ flex: 1 }} numberOfLines={1}>{s.label}</Txt>
-            <Txt>{money(s.value)}</Txt>
-            <Txt size={12} tone="muted" style={{ width: 48, textAlign: "right" }}>
+            <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: s.color }} />
+            <Txt size="sm" style={{ flex: 1 }} numberOfLines={1}>{s.label}</Txt>
+            <Txt size="sm" style={{ fontVariant: ["tabular-nums"] }}>{money(s.value)}</Txt>
+            <Txt size="xs" tone="muted" style={{ width: 48, textAlign: "right" }}>
               {total > 0 ? `${Math.round((s.value / total) * 100)}%` : ""}
             </Txt>
           </Pressable>
@@ -663,44 +709,18 @@ export function Donut({
   );
 }
 
-/** Classifica con barra sottile: nome e importo, barra, "N scontrini · quota". */
+/** Classifica (BarList della web): nome e importo, barra h-2, dettaglio; "Mostra tutti (N)" oltre `limit`. */
 export function RankBars({
   rows, onPress, limit = 10, color,
 }: {
   rows: { key: string; label: string; value: number; detail: string; color?: string }[];
   onPress?: (key: string) => void; limit?: number; color?: string;
 }) {
-  const t = useTheme();
-  const [all, setAll] = useState(false);
-  const max = Math.max(...rows.map((r) => Math.abs(r.value)), 0.01);
   return (
-    <View style={{ gap: 14 }}>
-      {(all ? rows : rows.slice(0, limit)).map((r) => (
-        <Pressable
-          key={r.key} disabled={!onPress} onPress={() => onPress?.(r.key)}
-          accessibilityRole={onPress ? "button" : undefined} style={{ gap: 6 }}
-        >
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            <Txt style={{ flex: 1 }} numberOfLines={1}>{r.label}</Txt>
-            <Txt>{money(r.value)}</Txt>
-          </View>
-          <View style={{ height: 8, borderRadius: 4, backgroundColor: t.soft }}>
-            <View
-              style={{
-                height: 8, borderRadius: 4, width: `${(Math.abs(r.value) / max) * 100}%`,
-                backgroundColor: r.color ?? color ?? t.primary,
-              }}
-            />
-          </View>
-          <Txt size={13} tone="muted">{r.detail}</Txt>
-        </Pressable>
-      ))}
-      {rows.length > limit ? (
-        <Pressable onPress={() => setAll(!all)} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 12 }}>
-          <Txt>{all ? "Mostra meno" : `Mostra tutti (${rows.length})`}</Txt>
-        </Pressable>
-      ) : null}
-    </View>
+    <BarList
+      limit={limit} onSelect={onPress}
+      rows={rows.map((r) => ({ key: r.key, label: r.label, value: r.value, detail: r.detail, color: r.color ?? color }))}
+    />
   );
 }
 
@@ -795,132 +815,370 @@ export function Sankey({
   );
 }
 
-/** Calendario a caselle: l'intensità del colore segue la spesa del giorno. */
-export function Heatmap({
-  days, totals, weekday0,
-}: { days: string[]; totals: Map<string, number>; weekday0: number }) {
+const SHORT_WEEKDAYS = ["L", "M", "M", "G", "V", "S", "D"];
+
+/** Colore di un livello 0–4 (LEVEL_BG della web): chart-1 sempre più pieno sul velo del testo. */
+const levelFill = (t: Theme, level: number) => {
+  const empty = alpha(t.foreground, 0.08);
+  return level === 0 ? empty : level === 4 ? t.chart1 : mixOklab(t.chart1, mixOklab(t.foreground, t.card, 0.08), [0, 0.3, 0.55, 0.8][level]!);
+};
+
+/** Casella del calendario: al tocco scala a 1,12 con anello card + chart-1 (`.dash-cell:hover`, 150ms). */
+function CalendarCell({ children, style, label }: { children?: ReactNode; style: object; label: string }) {
   const t = useTheme();
-  const max = Math.max(...totals.values(), 0.01);
-  const level = (v: number) => (v <= 0 ? 0 : Math.min(4, Math.ceil((v / max) * 4)));
-  const alpha = ["", "4d", "80", "bf", "ff"];
-  const fill = (l: number) => (l === 0 ? t.soft : `${t.brand}${alpha[l]}`);
-  const cells: (string | null)[] = [...new Array<null>(weekday0).fill(null), ...days];
+  const [pressed, setPressed] = useState(false);
   return (
-    <View style={{ gap: 8 }}>
-      <View style={{ flexDirection: "row" }}>
-        {["L", "M", "M", "G", "V", "S", "D"].map((d, i) => (
-          <View key={i} style={{ width: `${100 / 7}%`, alignItems: "center" }}>
-            <Txt size={14} tone="muted">{d}</Txt>
-          </View>
-        ))}
-      </View>
-      <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
-        {cells.map((d, i) => {
-          const v = d ? (totals.get(d) ?? 0) : 0;
-          const l = level(v);
-          return (
-            <View key={d ?? `e${i}`} style={{ width: `${100 / 7}%`, aspectRatio: 1, padding: 3 }}>
-              {d ? (
-                <View
-                  accessible accessibilityLabel={`${d}: ${v > 0 ? money(v) : "nessuna spesa"}`}
-                  style={{ flex: 1, borderRadius: 10, backgroundColor: fill(l), padding: 5 }}
-                >
-                  <Txt size={12} style={{ color: l >= 3 ? "#1e293b" : t.muted }}>{Number(d.slice(8))}</Txt>
-                </View>
-              ) : null}
+    <Pressable accessibilityLabel={label} onPressIn={() => setPressed(true)} onPressOut={() => setPressed(false)} style={{ zIndex: pressed ? 1 : 0 }}>
+      <Animated.View
+        style={[
+          style,
+          {
+            transform: [{ scale: pressed ? 1.12 : 1 }],
+            boxShadow: pressed ? `0 0 0 2px ${t.card}, 0 0 0 4px ${t.chart1}` : "0 0 0 0 transparent",
+            transitionProperty: ["transform", "boxShadow"], transitionDuration: DURATION.base, transitionTimingFunction: CSS_EASING.css,
+          },
+        ]}
+      >
+        {children}
+      </Animated.View>
+    </Pressable>
+  );
+}
+
+/**
+ * Calendario della spesa (SpendingCalendar): fino a 6 settimane una griglia 7 colonne (gap 6, celle
+ * quadrate r8 min 32, numero 10), oltre una striscia di settimane in colonne (celle r3) da scorrere.
+ * Sotto la legenda e il ritmo settimanale.
+ */
+export function Heatmap({ daily, from, to }: { daily: Map<string, number>; from: string; to: string }) {
+  const t = useTheme();
+  const { weeks, max } = spendingCalendar(daily, from, to);
+  const label = (c: { day: string; amount: number }) => `${formatShortDay(c.day)}: ${c.amount > 0 ? money(c.amount) : "nessuna spesa"}`;
+  const rhythm = weekdayRhythm(daily);
+  const means = rhythm.map((r) => (r.days > 0 ? r.total / r.days : 0));
+  const top = Math.max(...means);
+  return (
+    <View style={{ gap: 12 }}>
+      {weeks.length <= 6 ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 6, rowGap: 6 }}>
+          {SHORT_WEEKDAYS.map((d, i) => (
+            <View key={i} style={{ width: "13%", flexGrow: 1, alignItems: "center" }}>
+              <Txt size="xs" tone="muted">{d}</Txt>
             </View>
-          );
-        })}
-      </View>
+          ))}
+          {weeks.flat().map((c) => {
+            const level = intensity(c.amount, max);
+            return (
+              <View key={c.day} style={{ width: "13%", flexGrow: 1, opacity: c.inRange ? 1 : 0 }}>
+                <CalendarCell
+                  label={label(c)}
+                  style={{
+                    minHeight: 32, aspectRatio: 1, borderRadius: tokens.radius.md, padding: 4,
+                    backgroundColor: levelFill(t, level),
+                  }}
+                >
+                  <Txt size={10} style={{ lineHeight: 10, color: level >= 3 ? t.brandForeground : t.mutedForeground }}>
+                    {Number(c.day.slice(8))}
+                  </Txt>
+                </CalendarCell>
+              </View>
+            );
+          })}
+        </View>
+      ) : (
+        <ScrollView horizontal overScrollMode="never" showsHorizontalScrollIndicator={false}>
+          <View style={{ flexDirection: "row", gap: 3 }}>
+            {weeks.map((week) => (
+              <View key={week[0]!.day} style={{ width: 10, gap: 3 }}>
+                {week.map((c) => (
+                  <View key={c.day} style={{ opacity: c.inRange ? 1 : 0 }}>
+                    <CalendarCell
+                      label={label(c)}
+                      style={{ aspectRatio: 1, width: "100%", borderRadius: 3, backgroundColor: levelFill(t, intensity(c.amount, max)) }}
+                    />
+                  </View>
+                ))}
+              </View>
+            ))}
+          </View>
+        </ScrollView>
+      )}
       <View style={{ flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "flex-end" }}>
-        <Txt size={13} tone="muted">Meno</Txt>
+        <Txt size="xs" tone="muted">Meno</Txt>
         {[0, 1, 2, 3, 4].map((l) => (
-          <View key={l} style={{ width: 16, height: 16, borderRadius: 4, backgroundColor: fill(l) }} />
+          <View key={l} style={{ width: 12, height: 12, borderRadius: 3, backgroundColor: levelFill(t, l) }} />
         ))}
-        <Txt size={13} tone="muted">Di più</Txt>
+        <Txt size="xs" tone="muted">Di più</Txt>
+      </View>
+      <View style={{ gap: 8 }}>
+        <Txt size="xs" weight="medium" tone="muted">Media per giorno della settimana</Txt>
+        <View style={{ flexDirection: "row", gap: 6, alignItems: "flex-end" }}>
+          {means.map((mean, i) => (
+            <View key={i} style={{ flex: 1, alignItems: "center", gap: 4 }}>
+              <Txt size={10} tone="muted" style={{ fontVariant: ["tabular-nums"] }}>{mean > 0 ? formatCompactCurrency(mean) : "–"}</Txt>
+              <Animated.View
+                style={{
+                  width: "100%", borderRadius: tokens.radius.md, height: top > 0 ? Math.max(4, (mean / top) * 64) : 4,
+                  backgroundColor: mean === top && mean > 0 ? t.chart1 : t.chart2, opacity: mean === top ? 1 : 0.7,
+                  transformOrigin: "bottom",
+                  animationName: { from: { transform: [{ scaleY: 0 }] } }, animationDuration: DURATION.enter700,
+                  animationTimingFunction: CSS_EASING.dash, animationFillMode: "both",
+                }}
+              />
+              <Txt size="xs" tone="muted">{SHORT_WEEKDAYS[i]}</Txt>
+            </View>
+          ))}
+        </View>
       </View>
     </View>
   );
 }
 
-
 /**
  * Storico: Field + Select (NativeSelect della web) con la voce "tutti" (`allLabel`, valore
- * vuoto → null) in testa, salvo `noAll`.
+ * vuoto → null) in testa, salvo `noAll`. `look` come `Select` ("form" salvo diversa indicazione).
  */
 export function SelectField({
-  label, value, options, allLabel, onChange, noAll,
+  label, value, options, allLabel, onChange, noAll, look,
 }: {
   label: string; value: string | null; options: { value: string; label: string }[];
-  allLabel: string; onChange: (value: string | null) => void; noAll?: boolean;
+  allLabel: string; onChange: (value: string | null) => void; noAll?: boolean; look?: ComponentProps<typeof Select>["look"];
 }) {
   const all = noAll ? options : [{ value: "", label: allLabel }, ...options];
   return (
     <Field label={label}>
-      {(c) => <Select {...c} value={value ?? ""} options={all} onChange={(v) => onChange(v || null)} />}
+      {(c) => <Select {...c} look={look} value={value ?? ""} options={all} onChange={(v) => onChange(v || null)} />}
     </Field>
   );
 }
 
-/** Cursore a due maniglie sui mesi dell'ultimo anno, con un punto per mese. */
-export function RangeSlider({
-  count, start, end, onChange, labels,
-}: {
-  count: number; start: number; end: number; onChange: (start: number, end: number) => void;
-  labels: [string, string, string];
-}) {
+// ---------------------------------------------------------------- PeriodPicker
+
+const QUICK = [1, 3, 6, 12] as const;
+const QUICK_LABEL: Record<number, string> = { 1: "1 mese", 3: "3 mesi", 6: "6 mesi", 12: "1 anno" };
+const SNAP = { duration: DURATION.enter500, easing: EASING.period } as const;
+const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const monthName = (key: string) =>
+  new Intl.DateTimeFormat("it-IT", { month: "long", timeZone: "UTC" }).format(new Date(`${key}-01T00:00:00Z`));
+const monthEnd = (month: string) => addDays(`${addMonths(month, 1)}-01`, -1);
+
+/** "Marzo – luglio 2026", "Novembre 2025 – marzo 2026" o "Ottobre 2026". */
+function monthsSummary(from: string, to: string) {
+  if (from === to) return formatPeriodKey(to);
+  if (from.slice(0, 4) === to.slice(0, 4)) return `${monthName(from)} – ${formatPeriodKey(to)}`;
+  return `${formatPeriodKey(from)} – ${formatPeriodKey(to)}`;
+}
+
+/** Cursore a due maniglie sui mesi dell'ultimo anno (Slider della web): trascinamento continuo, aggancio al mese. */
+function PeriodSlider({
+  months, start, end, outside, onCommit,
+}: { months: string[]; start: number; end: number; outside: boolean; onCommit: (start: number, end: number) => void }) {
   const t = useTheme();
-  const [w, onLayout] = useWidth();
-  const pad = 14;
-  const step = w > 0 ? (w - pad * 2) / (count - 1) : 1;
-  const live = useRef({ start, end, step, onChange });
-  live.current = { start, end, step, onChange };
-  const drag = (which: "start" | "end") => {
-    let from = 0;
-    return PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      onPanResponderTerminationRequest: () => false,
-      onPanResponderGrant: () => { from = live.current[which]; },
-      onPanResponderMove: (_, g) => {
-        const { start: s, end: e, step: st, onChange: cb } = live.current;
-        const i = Math.min(count - 1, Math.max(0, Math.round(from + g.dx / st)));
-        if (which === "start") cb(Math.min(i, e), e);
-        else cb(s, Math.max(i, s));
+  const LAST = months.length - 1;
+  const [trackW, setTrackW] = useState(0);
+  const p0 = useSharedValue(start), p1 = useSharedValue(end), dragging = useSharedValue(0);
+  const [live, setLive] = useState<[number, number] | null>(null);
+  const grab = useRef<{ which: 0 | 1; from: number } | null>(null);
+  const shown: [number, number] = live ?? [start, end];
+  useEffect(() => {
+    if (live) return;
+    p0.value = withTiming(start, SNAP);
+    p1.value = withTiming(end, SNAP);
+  }, [start, end, live, p0, p1]);
+  const unit = trackW / LAST;
+  const thumb = (which: 0 | 1) => {
+    const mine = which === 0 ? p0 : p1;
+    return usePanGesture({
+      runOnJS: true, activeOffsetX: [-4, 4], failOffsetY: [-40, 40],
+      onActivate: () => { grab.current = { which, from: mine.value }; dragging.value = withTiming(1, SNAP); },
+      onUpdate: (e) => {
+        const g = grab.current;
+        if (!g || unit <= 0) return;
+        const v = Math.min(LAST, Math.max(0, g.from + e.translationX / unit));
+        if (which === 0) { p0.value = v; if (v > p1.value) p1.value = v; } else { p1.value = v; if (v < p0.value) p0.value = v; }
+        const next: [number, number] = [Math.round(p0.value), Math.round(p1.value)];
+        setLive((prev) => (prev && prev[0] === next[0] && prev[1] === next[1] ? prev : next));
+      },
+      onFinalize: () => {
+        if (!grab.current) return;
+        grab.current = null;
+        dragging.value = withTiming(0, SNAP);
+        const s = Math.round(p0.value), e = Math.round(p1.value);
+        p0.value = withTiming(s, SNAP);
+        p1.value = withTiming(e, SNAP);
+        setLive(null);
+        onCommit(s, e);
       },
     });
   };
-  const pans = useRef({ start: drag("start"), end: drag("end") }).current;
-  const x = (i: number) => pad + i * step;
-  const thumb = (i: number, which: "start" | "end") => (
-    <View
-      {...pans[which].panHandlers}
-      accessibilityRole="adjustable" accessibilityLabel={which === "start" ? "Mese iniziale" : "Mese finale"}
-      style={{
-        position: "absolute", left: x(i) - 14, top: 6, width: 28, height: 28, borderRadius: 14,
-        backgroundColor: "#fff", borderWidth: 1, borderColor: t.input, elevation: 2,
-        shadowColor: "#0f172a", shadowOpacity: 0.2, shadowRadius: 2, shadowOffset: { width: 0, height: 1 },
-      }}
-    />
+  const g0 = thumb(0), g1 = thumb(1);
+  const inRange = (i: number) => !outside && i >= shown[0] && i <= shown[1];
+  const indicator = useAnimatedStyle(() => ({ left: (p0.value / LAST) * trackW, width: ((p1.value - p0.value) / LAST) * trackW }));
+  const thumbStyle = (v: { value: number }) =>
+    useAnimatedStyle(() => ({
+      left: (v.value / LAST) * trackW - 22,
+      transform: [{ scale: 1 + 0.1 * dragging.value }],
+    }));
+  const s0 = thumbStyle(p0), s1 = thumbStyle(p1);
+  // Ombra del cursore (statica) e sollevata durante il trascinamento.
+  const rest = "0 0.5px 4px rgba(0,0,0,0.12), 0 6px 13px rgba(0,0,0,0.12), 0 0 0 0.5px rgba(0,0,0,0.06)";
+  const lifted = "0 2px 8px rgba(0,0,0,0.16), 0 12px 24px rgba(0,0,0,0.16)";
+  const knob = (style: object, g: PanGesture, label: string, index: 0 | 1) => (
+    <GestureDetector gesture={g}>
+      <Animated.View
+        accessible accessibilityRole="adjustable" accessibilityLabel={label}
+        accessibilityValue={{ text: upper(formatPeriodKey(months[index === 0 ? start : end]!)) }}
+        style={[{ position: "absolute", top: -19, width: 44, height: 44, alignItems: "center", justifyContent: "center" }, style]}
+      >
+        <View
+          style={{
+            width: 28, height: 28, borderRadius: tokens.radius.full, backgroundColor: tokens.palette.white,
+            boxShadow: live ? lifted : rest,
+          }}
+        />
+      </Animated.View>
+    </GestureDetector>
   );
   return (
-    <View onLayout={onLayout} style={{ gap: 6 }}>
-      <View style={{ height: 40, justifyContent: "center" }}>
-        {w > 0 ? (
-          <>
-            <View style={{ position: "absolute", left: pad, right: pad, top: 18, height: 4, borderRadius: 2, backgroundColor: t.soft }} />
-            <View style={{ position: "absolute", left: x(start), width: x(end) - x(start), top: 18, height: 4, borderRadius: 2, backgroundColor: t.brand }} />
-            {Array.from({ length: count }, (_, i) => (
-              <View key={i} style={{ position: "absolute", left: x(i) - 2, top: 18, width: 4, height: 4, borderRadius: 2, backgroundColor: t.input }} />
-            ))}
-            {thumb(start, "start")}
-            {end !== start ? thumb(end, "end") : null}
-            {end === start ? thumb(end, "end") : null}
-          </>
-        ) : null}
+    <View style={{ gap: 12 }}>
+      <View style={{ height: 44, paddingHorizontal: 14, justifyContent: "center" }}>
+        <View
+          onLayout={(e) => setTrackW(e.nativeEvent.layout.width)}
+          style={{ height: 6, borderRadius: tokens.radius.full, backgroundColor: alpha(t.foreground, 0.1), justifyContent: "center" }}
+        >
+          {trackW > 0 ? (
+            <>
+              {months.map((key, i) => (
+                <Animated.View
+                  key={key}
+                  style={{
+                    position: "absolute", left: (i / LAST) * trackW - 2, top: 1, width: 4, height: 4, zIndex: 1,
+                    borderRadius: tokens.radius.full,
+                    backgroundColor: inRange(i) ? alpha(tokens.palette.white, 0.7) : alpha(t.foreground, 0.2),
+                    transitionProperty: "backgroundColor", transitionDuration: DURATION.colors300,
+                  }}
+                />
+              ))}
+              <Animated.View
+                style={[
+                  {
+                    position: "absolute", top: 0, height: 6, borderRadius: tokens.radius.full,
+                    ...(outside
+                      ? { backgroundColor: alpha(t.foreground, 0.2) }
+                      : {
+                          backgroundImage: `linear-gradient(to right, ${tokens.palette.amber400}, ${tokens.palette.orange500})`,
+                          // shadow-[0_0_12px_-2px_rgb(245_158_11/0.6)] della web (amber-500 di Tailwind v3)
+                          boxShadow: "0 0 12px -2px rgba(245,158,11,0.6)",
+                        }),
+                  },
+                  indicator,
+                ]}
+              />
+              {knob(s0, g0, "Mese iniziale", 0)}
+              {knob(s1, g1, "Mese finale", 1)}
+            </>
+          ) : null}
+        </View>
       </View>
-      <View style={{ flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 4 }}>
-        {labels.map((l, i) => <Txt key={i} size={13} tone="muted">{l}</Txt>)}
+      <View style={{ marginHorizontal: 14, height: 16 }}>
+        {trackW > 0
+          ? months.map((key, i) =>
+              i === 0 || i === LAST || i === Math.ceil(LAST / 2) ? (
+                <View key={key} style={{ position: "absolute", top: 0, left: (i / LAST) * trackW - 40, width: 80, alignItems: "center" }}>
+                  <Txt
+                    size="xs" weight={inRange(i) ? "medium" : "normal"} numberOfLines={1}
+                    style={{ color: inRange(i) ? t.foreground : t.mutedForeground }}
+                  >
+                    {formatPeriodKey(key, "short")}
+                  </Txt>
+                </View>
+              ) : null,
+            )
+          : null}
+      </View>
+    </View>
+  );
+}
+
+/** Selettore del periodo della dashboard (PeriodPicker): scorciatoie, slider sui mesi e date esatte. */
+export function PeriodPicker({
+  months, from, to, onChange,
+}: { months: string[]; from: string; to: string; onChange: (from: string, to: string) => void }) {
+  const t = useTheme();
+  const LAST = months.length - 1;
+  const startIdx = from.endsWith("-01") ? months.indexOf(from.slice(0, 7)) : -1;
+  const endIdx = to === monthEnd(to.slice(0, 7)) ? months.indexOf(to.slice(0, 7)) : -1;
+  const outside = startIdx < 0 || endIdx < 0 || startIdx > endIdx;
+  const invalid = from > to;
+  const [start, end] = outside ? [0, LAST] : [startIdx, endIdx];
+  const count = end - start + 1;
+  const quick = outside ? -1 : QUICK.findIndex((n) => end === LAST && count === n);
+  const commit = (s: number, e: number) => onChange(`${months[s]}-01`, monthEnd(months[e]!));
+  const summary = outside
+    ? from && to && !invalid ? formatDayRange(from, to) : "Date personalizzate"
+    : monthsSummary(months[start]!, months[end]!);
+  const [groupW, setGroupW] = useState(0);
+  const cell = (groupW - 8) / 4;
+  const pill = useAnimatedStyle(() => ({ transform: [{ translateX: withTiming(Math.max(quick, 0) * cell, SNAP) }], opacity: withTiming(quick === -1 ? 0 : 1, SNAP) }), [quick, cell]);
+  return (
+    <View
+      style={{
+        backgroundColor: alpha(t.card, 0.8), borderWidth: 1, borderColor: t.border, borderRadius: tokens.radius["3xl"],
+        padding: 20, gap: 20,
+        boxShadow: "0 1px 2px rgba(0,0,0,0.04), 0 8px 24px -12px rgba(0,0,0,0.12)",
+      }}
+    >
+      <View style={{ gap: 16 }}>
+        <View style={{ gap: 2 }}>
+          <Txt size="xs" weight="medium" tone="muted" tracking="wide" style={{ textTransform: "uppercase" }}>Periodo</Txt>
+          <Txt size="2xl" weight="semibold" tracking="tight" numberOfLines={1} style={{ textTransform: "none" }}>{upper(summary)}</Txt>
+          <Txt size="sm" tone="muted" style={{ fontVariant: ["tabular-nums"] }}>
+            {outside ? "Date personalizzate · sposta i cursori per tornare ai mesi" : count === 1 ? "1 mese" : `${count} mesi`}
+          </Txt>
+        </View>
+        <View
+          accessibilityRole="radiogroup" accessibilityLabel="Scorciatoie del periodo"
+          onLayout={(e) => setGroupW(e.nativeEvent.layout.width)}
+          style={{ flexDirection: "row", backgroundColor: t.muted, borderRadius: tokens.radius.full, padding: 4 }}
+        >
+          {groupW > 0 ? (
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                {
+                  position: "absolute", top: 4, bottom: 4, left: 4, width: cell, borderRadius: tokens.radius.full,
+                  backgroundColor: t.background, boxShadow: "0 1px 3px rgba(0,0,0,0.12), 0 0 0 0.5px rgba(0,0,0,0.04)",
+                },
+                pill,
+              ]}
+            />
+          ) : null}
+          {QUICK.map((n, i) => (
+            <Pressable
+              key={n} accessibilityRole="button" accessibilityState={{ selected: quick === i }}
+              onPress={() => commit(LAST - n + 1, LAST)}
+              style={{ flex: 1, height: 36, paddingHorizontal: 12, alignItems: "center", justifyContent: "center" }}
+            >
+              <Txt
+                size="sm" weight="medium" numberOfLines={1}
+                style={{ color: quick === i ? t.foreground : t.mutedForeground }}
+              >
+                {QUICK_LABEL[n]}
+              </Txt>
+            </Pressable>
+          ))}
+        </View>
+      </View>
+      <PeriodSlider months={months} start={start} end={end} outside={outside} onCommit={commit} />
+      <View style={{ borderTopWidth: 1, borderTopColor: t.border, paddingTop: 16, gap: 12 }}>
+        <Txt size="sm" tone="muted">Oppure scegli le date esatte, anche oltre l'ultimo anno.</Txt>
+        <View style={{ flexDirection: "row", gap: 12 }}>
+          <DateField label="Dal" look="muted" value={from} onChange={(v) => onChange(v, to)} style={{ flex: 1 }} />
+          <DateField
+            label="Al" look="muted" value={to} onChange={(v) => onChange(from, v)} style={{ flex: 1 }}
+            error={invalid ? "La data finale è prima di quella iniziale." : null}
+          />
+        </View>
       </View>
     </View>
   );
@@ -957,37 +1215,9 @@ export function Chip({ color, label, value, opacity }: { color: string; label: s
   );
 }
 
-/** Media per giorno della settimana: colonne con l'importo sopra, la più alta in ambra. */
-export function WeekdayColumns({ values }: { values: number[] }) {
-  const t = useTheme();
-  const [w, onLayout] = useWidth();
-  const H = 150, T = 22, B = 22;
-  const max = Math.max(...values, 0.01);
-  const step = w / 7;
-  const peak = values.indexOf(Math.max(...values));
-  const label = (v: number) => (v <= 0 ? "–" : v < 10 ? `${v.toFixed(1).replace(".", ",")} €` : `${Math.round(v)} €`);
-  return (
-    <View onLayout={onLayout}>
-      {w > 0 ? (
-        <Svg width={w} height={H}>
-          {values.map((v, i) => {
-            const bh = v <= 0 ? 4 : Math.max(((H - T - B) * v) / max, 4);
-            const top = H - B - bh;
-            return (
-              <G key={i}>
-                <Rect x={i * step + 3} y={top} width={step - 6} height={bh} rx={6} fill={i === peak && v > 0 ? t.brand : "#64748b"} />
-                <SvgText fontFamily="sans-serif" x={i * step + step / 2} y={top - 6} fontSize={12} fill={t.muted} textAnchor="middle">{label(v)}</SvgText>
-                <SvgText fontFamily="sans-serif" x={i * step + step / 2} y={H - 6} fontSize={13} fill={t.muted} textAnchor="middle">{"LMMGVSD"[i]}</SvgText>
-              </G>
-            );
-          })}
-        </Svg>
-      ) : <View style={{ height: H }} />}
-    </View>
-  );
-}
-
 /** Acquisti (x) contro prezzo medio (y); l'area della bolla è la spesa totale. */
+const niceMax = (v: number) => niceTicks(v).at(-1)!;
+
 export function Scatter({ points }: { points: { x: number; y: number; size: number; label: string }[] }) {
   const t = useTheme();
   const [sel, setSel] = useState<number | null>(null);

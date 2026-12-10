@@ -274,7 +274,7 @@ export function ChartTooltip({
         transform: [{ translateX: pos.x }, { translateY: pos.y }],
         transitionProperty: "transform", transitionDuration: animate ? DURATION.tooltip : 0,
         transitionTimingFunction: CSS_EASING.css,
-        padding: 10, backgroundColor: t.popover, borderWidth: 1, borderColor: t.border, borderRadius: 8,
+        padding: 10, backgroundColor: t.popover, borderWidth: 1, borderColor: t.border, borderRadius: tokens.radius.md,
       }}
     >
       <Txt size={12} numberOfLines={1} style={{ color: t.popoverForeground, lineHeight: 18 }}>{label}</Txt>
@@ -333,10 +333,10 @@ export function BarList({
                   {row.valueLabel ?? formatCurrency(row.value)}
                 </Txt>
               </View>
-              <View style={{ height: 8, borderRadius: 9999, backgroundColor: t.muted, overflow: "hidden" }}>
+              <View style={{ height: 8, borderRadius: tokens.radius.full, backgroundColor: t.muted, overflow: "hidden" }}>
                 <View
                   style={{
-                    height: "100%", borderRadius: 9999, backgroundColor: row.color ?? t.chart1,
+                    height: "100%", borderRadius: tokens.radius.full, backgroundColor: row.color ?? t.chart1,
                     width: `${max > 0 ? Math.max((Math.abs(row.value) / max) * 100, 1) : 0}%`,
                   }}
                 />
