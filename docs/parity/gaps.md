@@ -2,7 +2,9 @@
 
 Fase corrente: 5 — verifica visiva su Pixel 9 Pro XL (app.pitock.parity, wm 1082x2688 d420, font_scale 1.0; originali 1344x2992 d480, font 1.3, night yes).
 
-Lotto 1 (APK 4723cfb): login 6.17/7.05/6.07, register 10.76/10.76, shell dashboard 8.50/8.75, usermenu 8.61/8.84, nav-receipts 4.21, receipts default 4.21 dark 4.59 scroll 4.21 filtri 2.91. Cause: centraggio auth include nav bar; segmented periodo e DateField sfondo ardesia; miniature senza icona; FAB basso; filtri dashboard. Correzione in corso. Componenti base consolidati (5753aa3, 2497f04, review ok).
+Lotto 1 (APK 4723cfb): login 6.17/7.05/6.07, register 10.76/10.76, shell dashboard 8.50/8.75, usermenu 8.61/8.84, nav-receipts 4.21, receipts default 4.21 dark 4.59 scroll 4.21 filtri 2.91. Cause: centraggio auth include nav bar; segmented periodo e DateField sfondo ardesia; miniature senza icona; FAB basso; filtri dashboard. Correzioni unite su main (8f542ac, 0905a6d: t.muted usato come sfondo → t.soft, centraggio auth, FAB, labelStyle filtri, safeFileUrl in src/ui/file-url.ts anche nel dettaglio).
+
+IN PAUSA (richiesta utente). Ripresa: ricompilare APK (android/app/build.gradle ha applicationId app.pitock.parity, solo locale; ANDROID_HOME=~/android-sdk, JAVA_HOME=~/.jdks/jdk-17.0.21.1+2), poi visual-verifier sul Pixel: rifare lotto 1 + lotto 2 (receipt-detail /receipts/559c8c5f-3348-4944-9d03-c3d2c66ca96f, reconciliation; dialog solo apertura+Annulla). Poi dashboard, add, settings, chat; poi server mock locale per vuoto/errore/caricamento; poi animazioni. A fine fase: disinstallare app.pitock.parity. Componenti base consolidati (5753aa3, 2497f04, review ok).
 
 Storico fase 4: Livello dati (e3fbcb8..2ce672b, review ok) e componenti base (7567e46, review ok) su main; eccezioni protette chiuse (056ccd0).
 
