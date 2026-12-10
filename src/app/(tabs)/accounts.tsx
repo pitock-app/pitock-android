@@ -11,6 +11,7 @@ import { toast } from "@/ui/toast";
 import { Badge } from "@/ui/components";
 import { ACCOUNT_KIND_LABEL, CATEGORY_LABEL } from "@/ui/labels";
 import { useTheme } from "@/ui/theme";
+import { tokens } from "@/ui/tokens";
 import {
   Button, Card, DataTable, DateField, Details, EmptyState, ErrorState, ErrorText, Field, PageHeader,
   Screen, Select, Skeleton, Txt,
@@ -216,6 +217,7 @@ function Account({ account, first }: { account: Schemas["BankAccount"]; first: b
       }
       await refresh();
     },
+    onError: (err) => toast.error(errorMessage(err)),
   });
   const remove = useMutation({
     mutationFn: () =>
@@ -273,12 +275,12 @@ function Account({ account, first }: { account: Schemas["BankAccount"]; first: b
           onCancel={() => setOpen(false)} onConfirm={() => void onConfirm()}
         />
       </Dialog>
-      {upload.error ? <ErrorText error={upload.error} /> : null}
     </View>
   );
 }
 
 function Summary({ accounts }: { accounts: Schemas["BankAccount"][] }) {
+  const t = useTheme();
   // Vuote = periodo di default del backend (ultimi 3 mesi).
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -309,14 +311,21 @@ function Summary({ accounts }: { accounts: Schemas["BankAccount"][] }) {
 
   return (
     <Card
-      title="Riconciliazione"
-      description={
+      title={
         <View style={{ gap: 12 }}>
-          <Txt size="sm" tone="muted">
-            Ogni spesa contata una volta: giroconti tra i tuoi conti, saldo della carta e addebiti doppi sono
-            esclusi; le spese con uno scontrino sono già nei tuoi scontrini. Le spese senza scontrino
-            compaiono anche in dashboard, con fonte «Conto».
-          </Txt>
+          <View style={{ gap: 4 }}>
+            <Txt
+              weight="medium" accessibilityRole="header"
+              style={{ lineHeight: 16 * tokens.leading.snug, color: t.cardForeground }}
+            >
+              Riconciliazione
+            </Txt>
+            <Txt size="sm" tone="muted">
+              Ogni spesa contata una volta: giroconti tra i tuoi conti, saldo della carta e addebiti doppi sono
+              esclusi; le spese con uno scontrino sono già nei tuoi scontrini. Le spese senza scontrino
+              compaiono anche in dashboard, con fonte «Conto».
+            </Txt>
+          </View>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
             <DateField intrinsic label="Dal" value={from || data?.from || ""} onChange={setFrom} />
             <DateField intrinsic label="Al" value={to || data?.to || ""} onChange={setTo} />
@@ -377,7 +386,7 @@ function Summary({ accounts }: { accounts: Schemas["BankAccount"][] }) {
               ) : null}
             </View>
             {data.transactions.some((r) => r.kind === "expense") ? (
-              <Transactions rows={data.transactions.filter((r) => r.kind === "expense")} />
+              <Transactions key={`${data.from}-${data.to}`} rows={data.transactions.filter((r) => r.kind === "expense")} />
             ) : (
               <Txt size="sm" tone="muted">Nessuna spesa senza scontrino nel periodo.</Txt>
             )}
@@ -387,7 +396,7 @@ function Summary({ accounts }: { accounts: Schemas["BankAccount"][] }) {
             summary={`Tutti i movimenti (${data.transactions.length})`}
             muted={false} weight="semibold" minHeight={0} gap={8}
           >
-            <Transactions rows={data.transactions} showKind />
+            <Transactions key={`${data.from}-${data.to}`} rows={data.transactions} showKind />
           </Details>
         </View>
       )}
@@ -398,7 +407,7 @@ function Summary({ accounts }: { accounts: Schemas["BankAccount"][] }) {
 function Tile({ label, value, hint }: { label: string; value: number; hint?: string }) {
   const t = useTheme();
   return (
-    <View style={{ flex: 1, borderRadius: 14, borderWidth: 1, borderColor: t.border, padding: 12 }}>
+    <View style={{ flex: 1, borderRadius: tokens.radius.xl, borderWidth: 1, borderColor: t.border, padding: 12 }}>
       <Txt size="sm" tone="muted">{label}</Txt>
       <Txt size="xl" weight="semibold" style={TABULAR}>{money(value)}</Txt>
       {hint ? <Txt size="xs" tone="muted">{hint}</Txt> : null}
@@ -417,14 +426,23 @@ function Transactions({ rows, showKind = false }: { rows: Row[]; showKind?: bool
   const measure = (i: number, w: number) =>
     setWidths((prev) => (w > (prev[i] ?? 0) ? Object.assign([...prev], { [i]: w }) : prev));
   const headers = ["Data", "Conto", "Descrizione", "Categoria", "Importo", ...(showKind ? ["Esito"] : [])];
-  const cell = (i: number, head: boolean, content: ReactNode) => (
+  const longest = (text: string) => text.split(/\s+/).reduce((a, w) => (w.length > a.length ? w : a), "");
+  // `word`: parola più lunga della descrizione, come il min-content della colonna in una tabella auto.
+  const cell = (i: number, head: boolean, content: ReactNode, word?: string) => (
     <View
       key={i} onLayout={i === 2 ? undefined : (e) => measure(i, e.nativeEvent.layout.width)}
       style={[
         { paddingHorizontal: 8, paddingVertical: head ? 8 : 6 },
-        i === 2 ? { flex: 1, minWidth: 160 } : { minWidth: widths[i] },
+        i === 2 ? { flex: 1, minWidth: widths[2] } : { minWidth: widths[i] },
       ]}
     >
+      {word ? (
+        <View pointerEvents="none" style={{ position: "absolute", width: 2000, flexDirection: "row", opacity: 0 }}>
+          <Txt size="sm" weight={head ? "medium" : "normal"} onLayout={(e) => measure(2, e.nativeEvent.layout.width + 16)}>
+            {word}
+          </Txt>
+        </View>
+      ) : null}
       {typeof content === "string" ? (
         <Txt
           size="sm" weight={head ? "medium" : "normal"}
@@ -442,12 +460,12 @@ function Transactions({ rows, showKind = false }: { rows: Row[]; showKind?: bool
     >
       <View style={{ minWidth: outer }}>
         <View style={{ flexDirection: "row", borderBottomWidth: 1, borderBottomColor: t.border }}>
-          {headers.map((h, i) => cell(i, true, h))}
+          {headers.map((h, i) => cell(i, true, h, i === 2 ? h : undefined))}
         </View>
         {rows.map((r, n) => (
           <View
             key={r.id}
-            style={{ flexDirection: "row", borderBottomWidth: n === rows.length - 1 ? 0 : 1, borderBottomColor: t.border }}
+            style={{ flexDirection: "row", alignItems: "center", borderBottomWidth: n === rows.length - 1 ? 0 : 1, borderBottomColor: t.border }}
           >
             {cell(0, false, day(r.date))}
             {cell(1, false, r.accountName)}
@@ -457,6 +475,7 @@ function Transactions({ rows, showKind = false }: { rows: Row[]; showKind?: bool
                 {r.counterparty ? <Txt size="sm" weight="medium">{r.counterparty} · </Txt> : null}
                 {r.description}
               </Txt>,
+              longest(`${r.counterparty ?? ""} ${r.description}`),
             )}
             {cell(3, false, r.category ? (CATEGORY_LABEL[r.category as keyof typeof CATEGORY_LABEL] ?? capitalize(r.category)) : "")}
             {cell(4, false, money(r.amount))}
