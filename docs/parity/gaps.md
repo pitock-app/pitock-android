@@ -52,8 +52,8 @@ Dettaglio riga per riga (differenze, causa file:riga, correzione esatta): `docs/
 | receipts | src/app/(tabs)/receipts.tsx | 7 / 5 / 1 | Select, DateField, StatusBadge/SourceBadge | merged, attesa verifica visiva |
 | receipt-detail (+ edit inline) | src/app/(tabs)/receipt/[id].tsx, edit.tsx, src/ui/receipt-form.tsx | 15 / 5 / 0 | Select, Field, DateField datetime, Dialog; validazione (dati?) | merged, attesa verifica visiva |
 | reconciliation | src/app/(tabs)/accounts.tsx, src/ui/flow.tsx | 6 / 4 / 0 | Select, DateField, toast description, DataTable/details | merged, attesa verifica visiva (contenitore Sankey dipende da ChartCard dashboard) |
-| add (foto, file, coda) | src/app/(tabs)/add.tsx | 6 / 0 / 0 | Tabs, Progress; stati coda in src/lib/upload-queue.ts (dati) | aperto |
-| add-manuale | add.tsx (inline), manual.tsx → redirect | 5 / 0 / 0 | receipt-form condiviso col dettaglio; validazione (dati?) | aperto |
+| add (foto, file, coda) | src/app/(tabs)/add.tsx | 6 / 0 / 0 | Tabs, Progress; stati coda in src/lib/upload-queue.ts (dati) | merged, attesa verifica visiva |
+| add-manuale | add.tsx (inline), manual.tsx → redirect | 5 / 0 / 0 | receipt-form condiviso col dettaglio; validazione (dati?) | merged, attesa verifica visiva |
 | settings (nav) | src/ui/settings-shell.tsx | 1 / 0 / 0 | — | merged, attesa verifica visiva |
 | settings-ai | src/app/(tabs)/settings-ai.tsx | 3 / 2 / 0 | Radio/Checkbox Chrome, Select, Section | merged, attesa verifica visiva |
 | settings-usage | src/app/(tabs)/settings-usage.tsx | 2 / 1 / 0 | Select, Section; usage-period.ts (sync-web-lib, dati) | merged, attesa verifica visiva |
