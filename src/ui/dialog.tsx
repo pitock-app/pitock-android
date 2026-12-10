@@ -99,7 +99,7 @@ export function DialogFooter({ children }: { children: ReactNode }) {
     <View
       style={{
         marginHorizontal: -16, marginBottom: -16, padding: 16, gap: 8, flexDirection: "column-reverse",
-        backgroundColor: alpha(t.muted, 0.5), borderTopWidth: 1, borderTopColor: t.border,
+        backgroundColor: alpha(t.soft, 0.5), borderTopWidth: 1, borderTopColor: t.border,
       }}
     >
       {children}

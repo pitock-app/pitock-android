@@ -14,6 +14,7 @@ import {
   Button, DateField, EmptyState, ErrorState, Field, Input, PageHeader, Row, Screen, Select, Skeleton,
   Spinner, Txt,
 } from "@/ui/components";
+import { safeFileUrl } from "@/ui/file-url";
 import { Icon } from "@/ui/icons";
 import { CATEGORY_LABEL, RECEIPT_SOURCE_LABEL, RECEIPT_STATUS_LABEL } from "@/ui/labels";
 import { TRANSITION } from "@/ui/motion";
@@ -49,17 +50,18 @@ const NO_FILTERS: Filters = { period: "all", from: "", to: "", category: "", sta
 function Thumbnail({ item }: { item: Item }) {
   const t = useTheme();
   const [failed, setFailed] = useState(false);
+  const url = safeFileUrl(item.thumbnailUrl);
   return (
     <View
       style={{
         width: 48, height: 48, borderRadius: tokens.radius.lg, borderWidth: 1, borderColor: t.border,
-        backgroundColor: t.muted, alignItems: "center", justifyContent: "center", overflow: "hidden",
+        backgroundColor: t.soft, alignItems: "center", justifyContent: "center", overflow: "hidden",
       }}
     >
-      {item.thumbnailUrl && !failed ? (
+      {url && !failed ? (
         // L'URL firmato cambia ogni volta: la cache usa l'id e resta solo in memoria.
         <Image
-          source={{ uri: item.thumbnailUrl, cacheKey: item.id }}
+          source={{ uri: url, cacheKey: item.id }}
           cachePolicy="memory"
           contentFit="cover"
           onError={() => setFailed(true)}

@@ -268,7 +268,9 @@ export function Screen({
           {variant === "auth" ? (
             <View
               style={{
-                gap: 32, alignItems: "center", justifyContent: "center", paddingVertical: 40,
+                gap: 32, alignItems: "center", justifyContent: "center", paddingTop: 40,
+                // centro tra barra di stato e barra di navigazione, come il viewport web
+                paddingBottom: 40 + insets.bottom,
                 paddingLeft: padding.paddingLeft, paddingRight: padding.paddingRight,
                 // dvh della TWA edge-to-edge in basso: lo schermo senza la sola barra di stato
                 minHeight: frame.height - statusBar,
@@ -346,7 +348,7 @@ export function Card({
       {footer ? (
         <View
           style={{
-            backgroundColor: alpha(t.muted, 0.5), borderTopWidth: 1, borderTopColor: t.border, padding: s,
+            backgroundColor: alpha(t.soft, 0.5), borderTopWidth: 1, borderTopColor: t.border, padding: s,
             flexDirection: "row", alignItems: "center",
           }}
         >
@@ -575,11 +577,12 @@ export type FieldControl = { invalid: boolean; accessibilityLabel: string };
  * `ref` arriva al TextInput (focus sul primo campo invalido, come react-hook-form).
  */
 export function Field({
-  ref, label, labelSuffix, hint, error, invalid, height = 44, children, style, ...props
+  ref, label, labelSuffix, labelStyle, hint, error, invalid, height = 44, children, style, ...props
 }: Omit<TextInputProps, "style" | "children"> & {
   ref?: Ref<ComponentRef<typeof TextInput>>;
   label: string;
   labelSuffix?: string;
+  labelStyle?: StyleProp<TextStyle>;
   hint?: string;
   error?: string | null;
   invalid?: boolean;
@@ -591,7 +594,7 @@ export function Field({
   return (
     <View style={[{ gap: 6 }, style]}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <Label>{label}</Label>
+        <Label style={labelStyle}>{label}</Label>
         {labelSuffix ? (
           <Txt size="sm" tone="muted" style={{ lineHeight: TEXT.sm.fontSize }}>({labelSuffix})</Txt>
         ) : null}
@@ -728,7 +731,7 @@ export function Tabs<T extends string>({
     <View
       accessibilityRole="tablist"
       style={[
-        { flexDirection: "row", height, padding: 3, borderRadius: radius.lg, backgroundColor: t.muted, alignSelf: full ? "stretch" : "flex-start" },
+        { flexDirection: "row", height, padding: 3, borderRadius: radius.lg, backgroundColor: t.soft, alignSelf: full ? "stretch" : "flex-start" },
         style,
       ]}
     >
@@ -790,7 +793,7 @@ export function Choice<T extends string>({
       <ScrollView
         horizontal
         overScrollMode="never"
-        style={{ backgroundColor: t.muted, borderRadius: radius.full, flexGrow: 0 }}
+        style={{ backgroundColor: t.soft, borderRadius: radius.full, flexGrow: 0 }}
         showsHorizontalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         accessibilityRole="radiogroup"
@@ -927,7 +930,7 @@ function DateInput({
         {
           height: 44, width: intrinsic ? DATE_INTRINSIC_WIDTH : undefined, borderWidth: 1, borderColor: border,
           borderRadius: muted ? radius.xl : radius.lg, paddingLeft: 10, paddingRight: 13.3 - 1,
-          backgroundColor: muted ? alpha(t.muted, 0.6) : dark ? alpha(t.input, 0.3) : "transparent",
+          backgroundColor: muted ? alpha(t.soft, 0.6) : dark ? alpha(t.input, 0.3) : "transparent",
           boxShadow: invalid ? ring(alpha(t.destructive, dark ? 0.4 : 0.2), 3) : undefined,
           flexDirection: "row", alignItems: "center", justifyContent: "space-between",
         },
@@ -1022,7 +1025,7 @@ export function Progress({
     <View
       accessibilityRole="progressbar" accessibilityLabel={accessibilityLabel}
       accessibilityValue={{ min: 0, max: 100, now: Math.round(pct) }}
-      style={[{ height: quota ? 8 : 4, width: "100%", borderRadius: radius.full, backgroundColor: t.muted, overflow: "hidden" }, style]}
+      style={[{ height: quota ? 8 : 4, width: "100%", borderRadius: radius.full, backgroundColor: t.soft, overflow: "hidden" }, style]}
     >
       <Animated.View
         style={[
@@ -1171,7 +1174,7 @@ export function Skeleton({
   width = "100%", height, radius: r = radius.md, style,
 }: { width?: DimensionValue; height: number; radius?: number; style?: StyleProp<ViewStyle> }) {
   const t = useTheme();
-  return <Animated.View style={[{ width, height, borderRadius: r, backgroundColor: t.muted }, PULSE, style]} />;
+  return <Animated.View style={[{ width, height, borderRadius: r, backgroundColor: t.soft }, PULSE, style]} />;
 }
 
 /** `(app)/loading.tsx` della web: titolo, sottotitolo e due blocchi. */
@@ -1311,7 +1314,7 @@ export function Badge({
 export function Circle({ icon, bg, fg }: { icon: IconName; bg?: string; fg?: string }) {
   const t = useTheme();
   return (
-    <View style={{ width: 48, height: 48, borderRadius: radius.full, backgroundColor: bg ?? t.muted, alignItems: "center", justifyContent: "center" }}>
+    <View style={{ width: 48, height: 48, borderRadius: radius.full, backgroundColor: bg ?? t.soft, alignItems: "center", justifyContent: "center" }}>
       <Icon name={icon} size={24} color={fg ?? t.mutedForeground} />
     </View>
   );

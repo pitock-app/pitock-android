@@ -597,7 +597,7 @@ export function ColumnChart({
                 <GridLines ys={ticks.map(y)} x1={L} x2={right} dash={dashedGrid ? "2 4" : undefined} />
                 <YAxisLabels ticks={ticks} y={y} format={compact} />
                 {sel !== null && !points[sel]?.parts ? (
-                  <Rect x={L + step * sel} y={T} width={step} height={bottom - T} fill={t.muted} opacity={0.6} />
+                  <Rect x={L + step * sel} y={T} width={step} height={bottom - T} fill={t.soft} opacity={0.6} />
                 ) : null}
                 {points.map((q, i) => (
                   <G key={`${q.label}-${i}`}>
@@ -722,7 +722,7 @@ export function Donut({
             key={s.key} disabled={!onPress} onPress={() => onPress?.(s.key)} accessibilityRole={onPress ? "button" : undefined}
             style={({ pressed }) => ({
               flexDirection: "row", alignItems: "center", gap: 8, minHeight: 36, paddingHorizontal: 4,
-              borderRadius: tokens.radius.lg, backgroundColor: pressed && onPress ? alpha(t.muted, 0.6) : "transparent",
+              borderRadius: tokens.radius.lg, backgroundColor: pressed && onPress ? alpha(t.soft, 0.6) : "transparent",
             })}
           >
             <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: s.color }} />
@@ -991,7 +991,7 @@ export function SelectField({
 }) {
   const all = noAll ? options : [{ value: "", label: allLabel }, ...options];
   return (
-    <Field label={label}>
+    <Field label={label} labelStyle={{ lineHeight: 20 }}>
       {(c) => <Select {...c} look={look} value={value ?? ""} options={all} onChange={(v) => onChange(v || null)} />}
     </Field>
   );
@@ -1184,7 +1184,7 @@ export function PeriodPicker({
         <View
           accessibilityRole="radiogroup" accessibilityLabel="Scorciatoie del periodo"
           onLayout={(e) => setGroupW(e.nativeEvent.layout.width)}
-          style={{ flexDirection: "row", backgroundColor: t.muted, borderRadius: tokens.radius.full, padding: 4 }}
+          style={{ flexDirection: "row", backgroundColor: t.soft, borderRadius: tokens.radius.full, padding: 4 }}
         >
           {groupW > 0 ? (
             <Animated.View
@@ -1342,7 +1342,7 @@ export function Gauge({ rate }: { rate: number }) {
   const props = useAnimatedProps(() => ({ strokeDashoffset: off.value }));
   return (
     <Svg width={200} height={112} viewBox="0 0 200 112" accessibilityElementsHidden>
-      <Path d="M20,100 A80,80 0 0 1 180,100" fill="none" stroke={t.muted} strokeWidth={14} strokeLinecap="round" />
+      <Path d="M20,100 A80,80 0 0 1 180,100" fill="none" stroke={t.soft} strokeWidth={14} strokeLinecap="round" />
       {Math.abs(angle) > 0.5 ? (
         <AnimatedGaugePath
           d={`M100,20 A80,80 0 0 ${angle > 0 ? 1 : 0} ${ex},${ey}`} fill="none" stroke={color} strokeWidth={14}

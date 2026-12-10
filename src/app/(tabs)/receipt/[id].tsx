@@ -17,6 +17,7 @@ import { alpha, tokens } from "@/ui/tokens";
 import { api, type Schemas } from "@/lib/api";
 import { ApiError, extractionErrorMessage } from "@/lib/errors";
 import { unwrap } from "@/lib/client";
+import { safeFileUrl } from "@/ui/file-url";
 import { formFromExtraction, type ReceiptForm } from "@/lib/receipt-form";
 import { isLowConfidence } from "@/lib/shared/extraction";
 import { formatAmountInput, formatCurrency, formatDateTime, formatNumber } from "@/lib/shared/format";
@@ -48,7 +49,7 @@ function Notice({
       style={{
         flexDirection: "row", gap: 12, padding: 16, borderRadius: tokens.radius.xl, borderWidth: 1,
         borderColor: error ? alpha(t.destructive, 0.3) : t.border,
-        backgroundColor: error ? alpha(t.destructive, 0.05) : alpha(t.muted, 0.4),
+        backgroundColor: error ? alpha(t.destructive, 0.05) : alpha(t.soft, 0.4),
       }}
     >
       <View style={{ marginTop: 2 }}>
@@ -102,7 +103,7 @@ function Placeholder({ icon, title, description }: { icon: IconName; title: stri
     <View
       style={{
         minHeight: 192, alignItems: "center", justifyContent: "center", gap: 8, padding: 24, borderWidth: 1,
-        borderStyle: "dashed", borderColor: t.border, borderRadius: tokens.radius.xl, backgroundColor: alpha(t.muted, 0.4),
+        borderStyle: "dashed", borderColor: t.border, borderRadius: tokens.radius.xl, backgroundColor: alpha(t.soft, 0.4),
       }}
     >
       <Icon name={icon} size={32} color={t.mutedForeground} />
@@ -155,7 +156,7 @@ function ImageViewer({ url }: { url: string }) {
         onLayout={(e) => setWidth(e.nativeEvent.layout.width - 2)}
         style={{
           maxHeight: height * 0.7, overflow: "hidden", borderWidth: 1, borderColor: t.border,
-          borderRadius: tokens.radius.xl, backgroundColor: alpha(t.muted, 0.4),
+          borderRadius: tokens.radius.xl, backgroundColor: alpha(t.soft, 0.4),
         }}
       >
         {ratio === null ? <Skeleton height={Math.max(width, 1) * (4 / 3)} radius={0} /> : null}
@@ -180,7 +181,8 @@ function Viewer({ receipt, fileUrl }: { receipt: Schemas["Receipt"]; fileUrl?: s
   if (receipt.source === "manual") {
     return <Placeholder icon="pen-line" title="Inserito a mano" description="Questo scontrino non ha un file: i dati sono stati inseriti con il form." />;
   }
-  if (!fileUrl || !/^https?:\/\//.test(fileUrl)) {
+  const url = safeFileUrl(fileUrl);
+  if (!url) {
     return <Placeholder icon="file-x" title="File non disponibile" description="Il file non è stato caricato del tutto o non è più disponibile." />;
   }
   if (receipt.mimeType === "application/pdf") {
@@ -188,16 +190,16 @@ function Viewer({ receipt, fileUrl }: { receipt: Schemas["Receipt"]; fileUrl?: s
       <View
         style={{
           alignItems: "center", gap: 12, padding: 24, borderWidth: 1, borderStyle: "dashed", borderColor: t.border,
-          borderRadius: tokens.radius.xl, backgroundColor: alpha(t.muted, 0.4),
+          borderRadius: tokens.radius.xl, backgroundColor: alpha(t.soft, 0.4),
         }}
       >
         <Icon name="file-text" size={32} color={t.mutedForeground} />
         <Txt size="sm" style={{ textAlign: "center" }}>Apri il PDF per vederlo a schermo intero.</Txt>
-        <OpenFile url={fileUrl} />
+        <OpenFile url={url} />
       </View>
     );
   }
-  return <ImageViewer key={fileUrl} url={fileUrl} />;
+  return <ImageViewer key={url} url={url} />;
 }
 
 function Meta({ e, usage }: { e: Schemas["ExtractionDetail"]; usage: Schemas["ReceiptDetail"]["usage"] }) {

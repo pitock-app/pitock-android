@@ -173,7 +173,7 @@ function CameraTab() {
       accessibilityLabel={piecesLabel}
       style={{
         alignSelf: "stretch", maxWidth: 672, gap: 12, padding: 12, borderRadius: radius.xl, borderWidth: 1,
-        borderColor: t.border, backgroundColor: alpha(t.muted, 0.5),
+        borderColor: t.border, backgroundColor: alpha(t.soft, 0.5),
       }}
     >
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -205,7 +205,7 @@ function CameraTab() {
       <View style={{ alignItems: "center", gap: 16 }}>
         <Photo
           uri={photo} height={height * 0.6} maxWidth={width - 32}
-          style={{ borderRadius: radius.xl, borderWidth: 1, borderColor: t.border, backgroundColor: t.muted }}
+          style={{ borderRadius: radius.xl, borderWidth: 1, borderColor: t.border, backgroundColor: t.soft }}
         />
         {strip}
         <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 8, alignSelf: "stretch" }}>
@@ -394,7 +394,7 @@ function QueueCard({ item, removing, onRemove }: { item: QueueItem; removing: bo
       <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
         <View
           style={{
-            width: 56, height: 56, borderRadius: radius.lg, borderWidth: 1, borderColor: t.border, backgroundColor: t.muted,
+            width: 56, height: 56, borderRadius: radius.lg, borderWidth: 1, borderColor: t.border, backgroundColor: t.soft,
             alignItems: "center", justifyContent: "center", overflow: "hidden",
           }}
         >

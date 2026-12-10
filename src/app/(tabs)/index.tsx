@@ -233,7 +233,7 @@ function PriceRow({
         {swatch ? <View style={{ width: 10, height: 10, borderRadius: tokens.radius.sm, backgroundColor: color }} /> : null}
         <Txt size="xs" numberOfLines={1} style={{ flexShrink: 1 }}>{name}</Txt>
       </View>
-      <View style={{ flex: 1, height: 8, borderRadius: tokens.radius.full, backgroundColor: t.muted, overflow: "hidden" }}>
+      <View style={{ flex: 1, height: 8, borderRadius: tokens.radius.full, backgroundColor: t.soft, overflow: "hidden" }}>
         <View style={{ height: "100%", width: `${width}%`, borderRadius: tokens.radius.full, backgroundColor: barColor }} />
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
@@ -769,7 +769,7 @@ export default function Dashboard() {
       ) : (
         <>
           {data.data.truncated ? (
-            <Txt size="sm" style={{ backgroundColor: t.muted, borderRadius: tokens.radius.lg, paddingHorizontal: 12, paddingVertical: 8 }}>
+            <Txt size="sm" style={{ backgroundColor: t.soft, borderRadius: tokens.radius.lg, paddingHorizontal: 12, paddingVertical: 8 }}>
               Il periodo ha troppi scontrini: i grafici usano solo i 50.000 più recenti. Scegli un periodo più breve.
             </Txt>
           ) : null}
