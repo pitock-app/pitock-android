@@ -1,0 +1,28 @@
+# Livello dati/backend: i subagent non possono modificarli con Edit/Write.
+# Glob relativi alla root del repo (o del worktree). "!" in testa = eccezione.
+# Ogni percorso fuori dal repo e dai suoi worktree è bloccato dall'hook stesso.
+
+# Contratto API e tipi generati
+openapi/**
+src/lib/schema.d.ts
+
+# Client API, auth, sessione, store e servizi, logica di business
+src/lib/**
+scripts/sync-web-lib.sh
+tests/**
+
+# Configurazione e dipendenze (si cambiano solo tramite l'orchestratore)
+package.json
+pnpm-lock.yaml
+pnpm-workspace.yaml
+.env*
+!.env
+!.env.local
+.github/**
+
+# L'infrastruttura di protezione stessa
+.claude/settings.json
+.claude/settings.local.json
+.claude/hooks/**
+.claude/agents/**
+docs/parity/protected-paths.txt

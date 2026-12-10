@@ -15,6 +15,13 @@ expo-env.d.ts
 *.aab
 local.properties
 
-.claude/
-CLAUDE.md
+.claude/settings.local.json
+.claude/worktrees/
 AGENTS.md
+
+# Parità visiva: output pesanti e dipendenze degli strumenti
+docs/parity/web/
+docs/parity/android/
+docs/parity/diff/
+docs/parity/video/
+tools/parity/node_modules/
