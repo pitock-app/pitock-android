@@ -62,19 +62,22 @@ export const errorMessage = (err: unknown): string =>
 export const extractionErrorMessage = (code: string | null): string =>
   (code && (EXTRACTION_MESSAGES[code] ?? API_MESSAGES[code])) || "Lettura non riuscita.";
 
-export function authErrorMessage(err: { code?: string; status?: number; name?: string }): string {
+/** Come pitock-web: mapSupabaseAuthError (lib/auth/supabase-auth.ts) e poi authErrorMessage. */
+export function authErrorMessage(err: { code?: string; status?: number }): string {
   switch (err.code) {
     case "invalid_credentials":
-      return "Email o password non corrette.";
+      return "Email o password non corretti.";
     case "email_not_confirmed":
-      return "Conferma prima la tua email: controlla la posta.";
+      return "Conferma l'email prima di accedere.";
     case "user_already_exists":
     case "email_exists":
       return "Esiste già un account con questa email.";
     case "weak_password":
-      return "Password troppo debole.";
+      return "La password è troppo debole.";
+    case "over_request_rate_limit":
+    case "over_email_send_rate_limit":
+      return "Troppi tentativi. Riprova tra qualche minuto.";
   }
-  if (err.status === 429) return "Troppi tentativi: aspetta qualche minuto.";
-  if (err.name === "AuthRetryableFetchError") return API_MESSAGES.NETWORK!;
-  return "Operazione non riuscita. Riprova.";
+  if (err.status === 429) return "Troppi tentativi. Riprova tra qualche minuto.";
+  return "Non è stato possibile completare l'operazione. Riprova.";
 }
