@@ -1,67 +1,132 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
-import { FlatList, Pressable, RefreshControl, TextInput, View } from "react-native";
-import {
-  Badge, Button, DateField, EmptyState, ErrorCard, Loading, PageHeader, Row, Txt, useContentInsets, useScrollToTopOnTabPress, type Scrollable,
-} from "@/ui/components";
-import { SelectField } from "@/ui/dash";
-import { resolvePeriod, type DateRange } from "@/lib/shared/period";
-import { Icon } from "@/ui/icons";
-import { useTheme } from "@/ui/theme";
+import { useEffect, useState } from "react";
+import { Pressable, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { api, type Schemas } from "@/lib/api";
 import { unwrap } from "@/lib/client";
+import { categories, receiptSources, receiptStatuses } from "@/lib/shared/enums";
+import { formatCurrency, formatDate } from "@/lib/shared/format";
+import { resolvePeriod, type PeriodPreset } from "@/lib/shared/period";
+import { ReceiptStatusBadge, SourceBadge } from "@/ui/badges";
 import {
-  capitalize, CATEGORIES, formatDate, money, SOURCE_LABEL, STATUS_LABEL,
-} from "@/lib/format";
+  Button, DateField, EmptyState, ErrorState, Field, Input, PageHeader, Row, Screen, Select, Skeleton,
+  Spinner, Txt,
+} from "@/ui/components";
+import { Icon } from "@/ui/icons";
+import { CATEGORY_LABEL, RECEIPT_SOURCE_LABEL, RECEIPT_STATUS_LABEL } from "@/ui/labels";
+import { TRANSITION } from "@/ui/motion";
+import { useTheme } from "@/ui/theme";
+import { tokens } from "@/ui/tokens";
 
-type Filters = {
-  from: string;
-  to: string;
-  status: Schemas["ReceiptStatus"] | null;
-  category: Schemas["Category"] | null;
-  source: Schemas["ReceiptSource"] | null;
-};
-const SOURCE_ICON = { camera: "camera", file: "file", manual: "pencil" } as const;
-const NO_FILTERS: Filters = { from: "", to: "", status: null, category: null, source: null };
-const PERIODS = [
+type Item = Schemas["ReceiptListItem"];
+const SOURCE_ICON = { camera: "camera", file: "file-text", manual: "pen-line" } as const;
+const PERIODS: { value: PeriodPreset; label: string }[] = [
+  { value: "all", label: "Tutto" },
   { value: "this-month", label: "Questo mese" },
   { value: "last-month", label: "Mese scorso" },
   { value: "last-12-months", label: "Ultimi 12 mesi" },
   { value: "this-year", label: "Quest'anno" },
   { value: "custom", label: "Personalizzato" },
-] as const;
-type Preset = (typeof PERIODS)[number]["value"];
+];
+const withAll = <T extends string>(label: string, values: readonly T[], names: Record<T, string>) => [
+  { value: "", label },
+  ...values.map((value) => ({ value: value as string, label: names[value] })),
+];
+
+type Filters = {
+  period: PeriodPreset;
+  from: string;
+  to: string;
+  category: string;
+  status: string;
+  source: string;
+};
+const NO_FILTERS: Filters = { period: "all", from: "", to: "", category: "", status: "", source: "" };
+
+/** ReceiptThumbnail: 48 r10 con bordo, miniatura o icona della sorgente. */
+function Thumbnail({ item }: { item: Item }) {
+  const t = useTheme();
+  const [failed, setFailed] = useState(false);
+  return (
+    <View
+      style={{
+        width: 48, height: 48, borderRadius: tokens.radius.lg, borderWidth: 1, borderColor: t.border,
+        backgroundColor: t.muted, alignItems: "center", justifyContent: "center", overflow: "hidden",
+      }}
+    >
+      {item.thumbnailUrl && !failed ? (
+        // L'URL firmato cambia ogni volta: la cache usa l'id e resta solo in memoria.
+        <Image
+          source={{ uri: item.thumbnailUrl, cacheKey: item.id }}
+          cachePolicy="memory"
+          contentFit="cover"
+          onError={() => setFailed(true)}
+          style={{ width: "100%", height: "100%" }}
+        />
+      ) : (
+        <Icon name={SOURCE_ICON[item.source]} size={20} color={t.mutedForeground} />
+      )}
+    </View>
+  );
+}
+
+function ReceiptRow({ item }: { item: Item }) {
+  const t = useTheme();
+  const router = useRouter();
+  return (
+    <Pressable
+      accessibilityRole="link"
+      onPress={() => router.push({ pathname: "/receipt/[id]", params: { id: item.id } })}
+      style={{
+        flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: tokens.radius.xl,
+        borderWidth: 1, borderColor: t.border, backgroundColor: t.card,
+      }}
+    >
+      <Thumbnail item={item} />
+      <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+        <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
+          <Txt weight="medium" numberOfLines={1} style={{ flexShrink: 1 }}>
+            {item.merchantName?.trim() || "Esercente non indicato"}
+          </Txt>
+          <Txt weight="semibold" style={{ flexShrink: 0, fontVariant: ["tabular-nums"] }}>
+            {item.total === null ? "—" : formatCurrency(item.total, item.currency ?? "EUR")}
+          </Txt>
+        </View>
+        <Txt size="xs" tone="muted">
+          {formatDate(item.purchasedAt ?? item.createdAt)} · {item.category ? CATEGORY_LABEL[item.category] : "—"}
+        </Txt>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+          <SourceBadge source={item.source} />
+          <ReceiptStatusBadge status={item.status} />
+        </View>
+      </View>
+      <Icon name="chevron-right" size={16} color={t.mutedForeground} />
+    </Pressable>
+  );
+}
 
 export default function Receipts() {
   const t = useTheme();
-  const contentInsets = useContentInsets();
-  const listRef = useRef<Scrollable>(null);
-  useScrollToTopOnTabPress(listRef);
   const router = useRouter();
   const [search, setSearch] = useState("");
   const [q, setQ] = useState("");
   const [filters, setFilters] = useState(NO_FILTERS);
-  const [preset, setPreset] = useState<Preset | null>(null);
-  const active = Object.values(filters).filter(Boolean).length;
-  const change = (patch: Partial<Filters>) => setFilters((old) => ({ ...old, ...patch }));
-  const choosePreset = (value: string | null) => {
-    const next = value as Preset | null;
-    setPreset(next);
-    if (next === "custom") return;
-    const range: DateRange = next ? resolvePeriod(next) : {};
-    change({ from: range.from ?? "", to: range.to ?? "" });
-  };
+  const set = (patch: Partial<Filters>) => setFilters((old) => ({ ...old, ...patch }));
+  const filtered = Boolean(q || filters.period !== "all" || filters.category || filters.status || filters.source);
+  const rangeInvalid = filters.period === "custom" && !!filters.from && !!filters.to && filters.from > filters.to;
+  const range = rangeInvalid ? {} : resolvePeriod(filters.period, { from: filters.from, to: filters.to });
 
   useEffect(() => {
-    const timer = setTimeout(() => setQ(search.trim()), 400);
+    const timer = setTimeout(() => setQ(search.trim()), 300);
     return () => clearTimeout(timer);
   }, [search]);
 
   const list = useInfiniteQuery({
-    queryKey: ["receipts", q, filters],
+    queryKey: ["receipts", q, range, filters.category, filters.status, filters.source],
     initialPageParam: undefined as string | undefined,
+    placeholderData: keepPreviousData,
     queryFn: ({ pageParam, signal }) =>
       unwrap(
         api.GET("/v1/receipts", {
@@ -71,11 +136,11 @@ export default function Receipts() {
               limit: 30,
               cursor: pageParam,
               q: q || undefined,
-              from: filters.from || undefined,
-              to: filters.to || undefined,
-              status: filters.status ?? undefined,
-              category: filters.category ?? undefined,
-              source: filters.source ?? undefined,
+              from: range.from,
+              to: range.to,
+              category: (filters.category || undefined) as Schemas["Category"] | undefined,
+              status: (filters.status || undefined) as Schemas["ReceiptStatus"] | undefined,
+              source: (filters.source || undefined) as Schemas["ReceiptSource"] | undefined,
             },
           },
         }),
@@ -90,167 +155,158 @@ export default function Receipts() {
         : false,
   });
 
-  return (
-    <FlatList
-      ref={(list) => { listRef.current = list; }}
-      style={{ backgroundColor: t.bg }}
-      contentContainerStyle={{ ...contentInsets, gap: 10 }}
-      keyboardShouldPersistTaps="handled"
-      data={list.data?.pages.flatMap((p) => p.items) ?? []}
-      keyExtractor={(r) => r.id}
-      onEndReached={() => {
-        if (list.hasNextPage && !list.isFetching) void list.fetchNextPage();
-      }}
-      refreshControl={
-        <RefreshControl refreshing={list.isRefetching} onRefresh={() => void list.refetch()} />
-      }
-      ListHeaderComponent={
-        <View style={{ gap: 10 }}>
-          <PageHeader title="Scontrini" description="Tutti i tuoi scontrini." />
-          <View style={{ gap: 6 }}>
-            <Txt size={14} bold>Cerca esercente</Txt>
-            <View
-              style={{
-                minHeight: 48, borderRadius: 10, borderWidth: 1, borderColor: t.input, backgroundColor: t.card,
-                flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14,
-              }}
+  const items = list.data?.pages.flatMap((p) => p.items) ?? [];
+  const reset = () => {
+    setFilters(NO_FILTERS);
+    setSearch("");
+    setQ("");
+  };
+
+  let content;
+  if (list.isPending) {
+    content = (
+      <View accessibilityRole="progressbar" accessibilityLabel="Caricamento…" style={{ gap: 8 }}>
+        {Array.from({ length: 6 }, (_, i) => <Skeleton key={i} height={64} radius={tokens.radius.xl} />)}
+      </View>
+    );
+  } else if (list.isError && items.length === 0) {
+    content = (
+      <ErrorState description="Non è stato possibile caricare gli scontrini." onRetry={() => void list.refetch()} />
+    );
+  } else if (items.length === 0) {
+    content = filtered ? (
+      <EmptyState
+        icon="search-x"
+        title="Nessuno scontrino con questi filtri"
+        description="Prova a cambiare i filtri o ad azzerarli."
+        action={<Button variant="outline" style={{ height: 44 }} onPress={reset}>Azzera filtri</Button>}
+      />
+    ) : (
+      <EmptyState
+        icon="receipt"
+        title="Nessuno scontrino"
+        description="Aggiungi il primo scontrino con una foto, un file o a mano."
+        action={
+          <Button brand icon="plus" style={{ height: 44 }} onPress={() => router.push("/add")}>
+            Aggiungi scontrino
+          </Button>
+        }
+      />
+    );
+  } else {
+    content = (
+      <>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 }}>
+          {list.isPlaceholderData ? (
+            <>
+              <Spinner size={16} color={t.mutedForeground} />
+              <Txt size="sm" tone="muted">Caricamento…</Txt>
+            </>
+          ) : (
+            <Txt size="sm" tone="muted">{items.length === 1 ? "1 scontrino" : `${items.length} scontrini`}</Txt>
+          )}
+        </View>
+        <Animated.View style={[{ gap: 8, opacity: list.isPlaceholderData ? 0.6 : 1 }, TRANSITION.all]}>
+          {items.map((item) => <ReceiptRow key={item.id} item={item} />)}
+        </Animated.View>
+        <View style={{ marginTop: 16, alignItems: "center", gap: 8 }}>
+          {list.isFetchNextPageError ? (
+            <Txt size="sm" tone="danger" accessibilityRole="alert">Non è stato possibile caricare altri scontrini.</Txt>
+          ) : null}
+          {list.hasNextPage ? (
+            <Button
+              variant="outline" style={{ height: 44 }} busy={list.isFetchingNextPage}
+              onPress={() => void list.fetchNextPage()}
             >
-              <Icon name="search" size={18} color={t.muted} />
-              <TextInput
-                accessibilityLabel="Cerca esercente" placeholder="Es. Esselunga" placeholderTextColor={t.muted}
-                value={search} onChangeText={setSearch} maxLength={100}
-                style={{ flex: 1, color: t.text, fontSize: 16, paddingVertical: 10 }}
-              />
-            </View>
-          </View>
-          <Row>
-            <View style={{ flex: 1 }}>
-              <SelectField
-                label="Periodo" allLabel="Tutto" value={preset} options={[...PERIODS]}
-                onChange={choosePreset}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <SelectField
-                label="Categoria" allLabel="Tutte" value={filters.category}
-                options={CATEGORIES.map((c) => ({ value: c, label: capitalize(c) }))}
-                onChange={(category) => change({ category: category as Filters["category"] })}
-              />
-            </View>
-          </Row>
-          {preset === "custom" ? (
-            <Row>
-              <DateField label="Dal" value={filters.from} onChange={(from) => change({ from })} />
-              <DateField label="Al" value={filters.to} onChange={(to) => change({ to })} />
-            </Row>
-          ) : null}
-          <Row>
-            <View style={{ flex: 1 }}>
-              <SelectField
-                label="Stato" allLabel="Tutti" value={filters.status}
-                options={(["pending_upload", "uploaded", "processing", "extracted", "failed"] as const).map((v) => ({ value: v, label: STATUS_LABEL[v] }))}
-                onChange={(status) => change({ status: status as Filters["status"] })}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <SelectField
-                label="Sorgente" allLabel="Tutte" value={filters.source}
-                options={(["camera", "file", "manual"] as const).map((v) => ({ value: v, label: SOURCE_LABEL[v] }))}
-                onChange={(source) => change({ source: source as Filters["source"] })}
-              />
-            </View>
-          </Row>
-          {active ? (
-            <Button kind="secondary" title="Azzera filtri" onPress={() => { setFilters(NO_FILTERS); setPreset(null); }} />
-          ) : null}
-          {list.data ? (
-            <Txt size={14} tone="muted">
-              {(() => {
-                const n = list.data.pages.reduce((sum, p) => sum + p.items.length, 0);
-                return `${n}${list.hasNextPage ? "+" : ""} ${n === 1 ? "scontrino" : "scontrini"}`;
-              })()}
-            </Txt>
+              {list.isFetchingNextPage ? "Caricamento…" : "Carica altri"}
+            </Button>
           ) : null}
         </View>
-      }
-      ListEmptyComponent={
-        list.isPending ? (
-          <Loading />
-        ) : list.isError ? (
-          <ErrorCard error={list.error} retry={list.refetch} />
-        ) : (
-          <EmptyState
-            icon="receipt"
-            title="Nessuno scontrino"
-            description={
-              q || active ? "Prova a cambiare ricerca o filtri." : "Aggiungi il primo scontrino."
-            }
-            action={
-              q || active ? null : (
-                <Button kind="brand" title="Aggiungi scontrino" onPress={() => router.push("/add")} />
-              )
-            }
-          />
-        )
-      }
-      ListFooterComponent={
-        list.isFetchingNextPage ? (
-          <Loading />
-        ) : list.isFetchNextPageError ? (
-          <ErrorCard error={list.error} retry={list.fetchNextPage} />
-        ) : undefined
-      }
-      renderItem={({ item: r }) => (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => router.push({ pathname: "/receipt/[id]", params: { id: r.id } })}
-          style={{
-            flexDirection: "row", gap: 12, alignItems: "center", padding: 14, borderRadius: 14,
-            borderWidth: 1, borderColor: t.border, backgroundColor: t.card, elevation: 1,
-          }}
-        >
-          {r.thumbnailUrl ? (
-            // L'URL firmato cambia ogni volta: la cache usa l'id e resta solo in memoria.
-            <Image
-              source={{ uri: r.thumbnailUrl, cacheKey: r.id }}
-              cachePolicy="memory"
-              contentFit="cover"
-              style={{ width: 44, height: 44, borderRadius: 10 }}
-            />
-          ) : (
-            <View
-              style={{
-                width: 44, height: 44, borderRadius: 10, backgroundColor: t.soft,
-                alignItems: "center", justifyContent: "center",
-              }}
-            >
-              <Icon name={SOURCE_ICON[r.source]} size={20} color={t.muted} />
+      </>
+    );
+  }
+
+  return (
+    <Screen gap={0} onRefresh={() => list.refetch()}>
+      <View style={{ marginBottom: 24 }}>
+        <PageHeader title="Scontrini" description="Tutti i tuoi scontrini." />
+      </View>
+      <View accessibilityLabel="Filtri degli scontrini" style={{ marginBottom: 16, gap: 12 }}>
+        <Field label="Cerca esercente">
+          {(c) => (
+            <View>
+              <View pointerEvents="none" style={{ position: "absolute", left: 12, top: 14, zIndex: 1 }}>
+                <Icon name="search" size={16} color={t.mutedForeground} />
+              </View>
+              <Input
+                {...c} height={44} value={search} onChangeText={setSearch} maxLength={100}
+                placeholder="Es. Esselunga" returnKeyType="search" autoComplete="off" autoCorrect={false}
+                inputStyle={{ paddingLeft: 36 }}
+              />
+              {search ? (
+                <Pressable
+                  accessibilityLabel="Cancella" hitSlop={12} onPress={() => setSearch("")}
+                  style={{ position: "absolute", right: 14, top: 17 }}
+                >
+                  {/* pulsante di annullamento di input type=search in Chrome */}
+                  <Icon name="x" size={10} color="rgb(53, 89, 152)" />
+                </Pressable>
+              ) : null}
             </View>
           )}
-          <View style={{ flex: 1, gap: 4 }}>
-            <View style={{ flexDirection: "row", gap: 8 }}>
-              <Txt style={{ flex: 1, fontWeight: "500" }} numberOfLines={1}>
-                {r.merchantName ?? "Esercente non indicato"}
-              </Txt>
-              <Txt bold>{r.total === null ? "—" : money(r.total, r.currency ?? "EUR")}</Txt>
-            </View>
-            <Txt size={13} tone="muted">
-              {[formatDate(r.purchasedAt ?? r.createdAt), r.category && capitalize(r.category)]
-                .filter(Boolean)
-                .join(" · ")}
-            </Txt>
-            <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
-              <Badge label={SOURCE_LABEL[r.source]} icon={SOURCE_ICON[r.source]} />
-              <Badge
-                label={STATUS_LABEL[r.status]}
-                kind={r.status === "extracted" ? "brand" : r.status === "failed" ? "danger" : "outline"}
-                icon={r.status === "extracted" ? "check" : r.status === "failed" ? "alert" : "clock"}
+        </Field>
+        <Row>
+          <Field label="Periodo">
+            {(c) => (
+              <Select
+                {...c} value={filters.period} options={PERIODS}
+                onChange={(period) => set({ period, from: "", to: "" })}
               />
-            </View>
-          </View>
-          <Icon name="chevron" size={18} color={t.muted} />
-        </Pressable>
-      )}
-    />
+            )}
+          </Field>
+          <Field label="Categoria">
+            {(c) => (
+              <Select
+                {...c} value={filters.category} options={withAll("Tutte", categories, CATEGORY_LABEL)}
+                onChange={(category) => set({ category })}
+              />
+            )}
+          </Field>
+        </Row>
+        <Row>
+          <Field label="Stato">
+            {(c) => (
+              <Select
+                {...c} value={filters.status} options={withAll("Tutti", receiptStatuses, RECEIPT_STATUS_LABEL)}
+                onChange={(status) => set({ status })}
+              />
+            )}
+          </Field>
+          <Field label="Sorgente">
+            {(c) => (
+              <Select
+                {...c} value={filters.source} options={withAll("Tutte", receiptSources, RECEIPT_SOURCE_LABEL)}
+                onChange={(source) => set({ source })}
+              />
+            )}
+          </Field>
+        </Row>
+        {filters.period === "custom" ? (
+          <Row>
+            <DateField label="Dal" value={filters.from} onChange={(from) => set({ from })} />
+            <DateField
+              label="Al" value={filters.to} onChange={(to) => set({ to })}
+              error={rangeInvalid ? "La data finale è precedente a quella iniziale." : undefined}
+            />
+          </Row>
+        ) : null}
+        {filtered ? (
+          <Button variant="ghost" icon="x" style={{ height: 44, alignSelf: "flex-start" }} onPress={reset}>
+            Azzera filtri
+          </Button>
+        ) : null}
+      </View>
+      {content}
+    </Screen>
   );
 }
