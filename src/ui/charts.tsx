@@ -186,9 +186,9 @@ export const AXIS = { fontSize: 12, yWidth: 56, xHeight: 30, tickOffset: 8 } as 
 export { niceTicks } from "./ticks";
 
 /** Linee orizzontali di CartesianGrid (`vertical={false}`) alle quote `ys`, da `x1` a `x2`. Da usare dentro un Svg. */
-export function GridLines({ ys, x1, x2 }: { ys: number[]; x1: number; x2: number }) {
+export function GridLines({ ys, x1, x2, dash }: { ys: number[]; x1: number; x2: number; dash?: string }) {
   const t = useTheme();
-  return <>{ys.map((y) => <Line key={y} x1={x1} x2={x2} y1={y} y2={y} stroke={t.border} strokeWidth={1} />)}</>;
+  return <>{ys.map((y) => <Line key={y} x1={x1} x2={x2} y1={y} y2={y} stroke={t.border} strokeWidth={1} strokeDasharray={dash} />)}</>;
 }
 
 /** Etichette di YAxis: `ticks` con quota `y(v)`, allineate a destra a `AXIS.yWidth - 8` (+ `left`). */

@@ -1,16 +1,16 @@
 import { Children, cloneElement, isValidElement, useEffect, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { Pressable, ScrollView, View, type LayoutChangeEvent } from "react-native";
 import { GestureDetector, usePanGesture, type PanGesture } from "react-native-gesture-handler";
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { useAnimatedProps, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import Svg, {
   Circle, Defs, G, Line as SvgLine, LinearGradient, Path, Polyline, RadialGradient, Rect, Stop,
-  Text as SvgText,
+  Text as SvgText, TSpan,
 } from "react-native-svg";
 import { addDays, addMonths } from "@/lib/analytics";
 import { percent } from "@/lib/format";
 import { readLayout, saveLayout } from "@/lib/preferences";
 import {
-  formatCompactCurrency, formatCurrency as money, formatDayRange, formatPeriodKey, formatShortDay,
+  formatCompactCurrency, formatCurrency as money, formatDate, formatDayRange, formatNumber, formatPeriodKey, formatShortDay,
 } from "@/lib/shared/format";
 import { DataTable, DateField, Details, Field, ring, Select, Txt } from "./components";
 import { AnimatedNumber, BarList, ChartTooltip, GridLines, niceTicks, useCountUp, XAxisLabels, YAxisLabels } from "./charts";
@@ -21,6 +21,29 @@ import { Icon, type IconName } from "./icons";
 import { CSS_EASING, DURATION, EASING, animateIn, stagger } from "./motion";
 import { useTheme, type Theme } from "./theme";
 import { alpha, tokens } from "./tokens";
+
+const layoutListeners = new Set<() => void>();
+let layoutVersion = 0;
+const persistLayout = (layout: Parameters<typeof saveLayout>[0]) => {
+  saveLayout(layout);
+  layoutListeners.forEach((l) => l());
+};
+
+/** Layout locale (ordine e card chiuse): `customized` se diverso dal predefinito, `reset` lo ripristina. */
+export function useDashboardLayout() {
+  const [, force] = useState(0);
+  useEffect(() => {
+    const l = () => force((n) => n + 1);
+    layoutListeners.add(l);
+    return () => void layoutListeners.delete(l);
+  }, []);
+  const { order, closed } = readLayout();
+  return {
+    customized: order.length > 0 || closed.length > 0,
+    version: layoutVersion,
+    reset: () => { layoutVersion++; persistLayout({ order: [], closed: [] }); },
+  };
+}
 
 /** Importo compatto sugli assi, come `formatCompactCurrency` della web. */
 export const compact = (v: number) => formatCompactCurrency(v);
@@ -147,7 +170,7 @@ export function DashSection({
     next.splice(b, 0, next.splice(a, 1)[0]!);
     const merged = [...order.filter((id) => !titles.includes(id)), ...next];
     setOrder(merged);
-    saveLayout({ ...readLayout(), order: merged });
+    persistLayout({ ...readLayout(), order: merged });
   };
   const drag: Drag = { from, to, dy, shift, heights, drop };
   slots.forEach((slot, n) => {
@@ -198,7 +221,7 @@ export function ChartCard({
   const [closed, setClosed] = useState(() => readLayout().closed.includes(title));
   const toggle = () => {
     const layout = readLayout();
-    saveLayout({ ...layout, closed: closed ? layout.closed.filter((x) => x !== title) : [...layout.closed, title] });
+    persistLayout({ ...layout, closed: closed ? layout.closed.filter((x) => x !== title) : [...layout.closed, title] });
     setClosed(!closed);
   };
   return (
@@ -540,8 +563,9 @@ export function AxisLine({
 
 /** Barre verticali per periodo (BarChart h-64, maxBarSize 36, raggio [4,4,0,0], cursore banda muted .6). */
 export function ColumnChart({
-  points,
+  points, dashedGrid,
 }: {
+  dashedGrid?: boolean;
   points: { label: string; title?: string; value: number; parts?: { value: number; color: string; opacity?: number }[] }[];
 }) {
   const t = useTheme();
@@ -565,7 +589,7 @@ export function ColumnChart({
           {w > 0 ? (
             <>
               <Svg width={w} height={H}>
-                <GridLines ys={ticks.map(y)} x1={L} x2={right} />
+                <GridLines ys={ticks.map(y)} x1={L} x2={right} dash={dashedGrid ? "2 4" : undefined} />
                 <YAxisLabels ticks={ticks} y={y} format={compact} />
                 {sel !== null && !points[sel]?.parts ? (
                   <Rect x={L + step * sel} y={T} width={step} height={bottom - T} fill={t.muted} opacity={0.6} />
@@ -575,15 +599,16 @@ export function ColumnChart({
                     {q.parts ? (
                       (() => {
                         let acc = 0;
+                        const topK = q.parts.reduce((m, part, k) => (part.value > 0 ? k : m), -1);
                         return q.parts.map((part, k) => {
                           const y0 = y(acc), y1 = y(acc + part.value);
                           acc += part.value;
-                          return (
-                            <Rect
-                              key={k} x={cx(i) - bar / 2} y={y1} width={bar} height={Math.max(y0 - y1, 0)}
-                              fill={part.color} opacity={part.opacity ?? 1} stroke={t.card} strokeWidth={2}
-                            />
-                          );
+                          const x0 = cx(i) - bar / 2, x1 = cx(i) + bar / 2, r = Math.min(4, Math.max(y0 - y1, 0), bar / 2);
+                          // Raggio solo sul segmento in cima alla pila.
+                          const d = k === topK
+                            ? `M ${x0} ${y0} V ${y1 + r} Q ${x0} ${y1} ${x0 + r} ${y1} H ${x1 - r} Q ${x1} ${y1} ${x1} ${y1 + r} V ${y0} Z`
+                            : `M ${x0} ${y0} V ${y1} H ${x1} V ${y0} Z`;
+                          return <Path key={k} d={d} fill={part.color} opacity={part.opacity ?? 1} stroke={t.card} strokeWidth={2} />;
                         });
                       })()
                     ) : (
@@ -724,95 +749,110 @@ export function RankBars({
   );
 }
 
-/** Flusso dai negozi (sinistra) alle categorie (destra): bande larghe quanto l'importo. */
+type FlowNode = { name: string; kind: "store" | "category"; category?: string; store?: string };
+export type FlowData = { nodes: FlowNode[]; links: { source: number; target: number; value: number }[] };
+
+/**
+ * Flusso della spesa (SpendingFlow): negozi a sinistra, categorie a destra, nastri larghi quanto la
+ * spesa. Altezza max(260, min(520, righe × 48)), larghezza min 576 con scroll orizzontale, margini
+ * 170, nodi 10 r3, etichette 12 semibold + importo muted a 6. Al tocco di un nodo gli altri nastri
+ * scendono a .08 (200ms) e gli altri nodi a .35, come l'hover della web.
+ */
 export function Sankey({
-  links, storeColor, categoryColorOf, otherLabel,
-}: {
-  links: { store: string; category: string; total: number }[];
-  storeColor: (store: string) => string;
-  categoryColorOf: (category: string) => string;
-  otherLabel: string;
-}) {
+  flow, colorOf, categoryLabel,
+}: { flow: FlowData; colorOf: (node: FlowNode) => string; categoryLabel: (category: string) => string }) {
   const t = useTheme();
   const [w, onLayout] = useWidth();
-  const byStore = new Map<string, number>();
-  for (const l of links) byStore.set(l.store, (byStore.get(l.store) ?? 0) + l.total);
-  const top = [...byStore].sort((a, b) => b[1] - a[1]).slice(0, 7).map(([s]) => s);
-  const left = (s: string) => (top.includes(s) ? s : otherLabel);
-  const merged = new Map<string, number>();
-  for (const l of links) {
-    const k = `${left(l.store)}\u0000${l.category}`;
-    merged.set(k, (merged.get(k) ?? 0) + l.total);
-  }
-  const edges = [...merged].map(([k, total]) => {
-    const [s, c] = k.split("\u0000") as [string, string];
-    return { s, c, total };
+  const [hot, setHot] = useState<string | null>(null);
+  const key = (n: FlowNode) => `${n.kind}:${n.name}`;
+  const name = (n: FlowNode) => {
+    const s = n.kind === "category" && n.category ? categoryLabel(n.category) : n.name;
+    return s.length > 18 ? `${s.slice(0, 17)}…` : s;
+  };
+  const stores = flow.nodes.filter((n) => n.kind === "store");
+  const cats = flow.nodes.filter((n) => n.kind === "category");
+  const value = new Map<number, number>();
+  flow.links.forEach((l) => {
+    value.set(l.source, (value.get(l.source) ?? 0) + l.value);
+    value.set(l.target, (value.get(l.target) ?? 0) + l.value);
   });
-  const sum = (key: "s" | "c") => {
-    const m = new Map<string, number>();
-    for (const e of edges) m.set(e[key], (m.get(e[key]) ?? 0) + e.total);
-    return [...m].sort((a, b) => b[1] - a[1]);
-  };
-  const stores = sum("s"), cats = sum("c");
-  const total = edges.reduce((s, e) => s + e.total, 0);
-  if (!total) return <Txt tone="muted">Servono almeno un negozio e una categoria con spese.</Txt>;
-  const H = 340, gap = 6, LW = 128, RW = 8, nodeW = 10;
-  const scale = (H - gap * (Math.max(stores.length, cats.length) - 1)) / total;
-  const layout = (list: [string, number][]) => {
-    let yy = 0;
-    return new Map(list.map(([k, v]) => {
-      const node = { y: yy, h: Math.max(v * scale, 2) };
-      yy += node.h + gap;
-      return [k, node] as const;
-    }));
-  };
-  const L = layout(stores), Rn = layout(cats);
-  const x0 = LW + nodeW, x1 = w - RW - nodeW - 56;
-  const cursorL = new Map<string, number>(), cursorR = new Map<string, number>();
-  const sorted = [...edges].sort((a, b) => b.total - a.total);
+  const H = Math.max(260, Math.min(520, Math.max(stores.length, cats.length) * 48));
+  const W = Math.max(576, w);
+  const M = 170, NODE = 10, PAD = 14, TOP = 8;
+  // Un'unica scala per entrambe le colonne, così i nastri entrano ed escono con la stessa larghezza.
+  const colTotal = (kind: "store" | "category") =>
+    flow.nodes.reduce((s, n, i) => s + (n.kind === kind ? (value.get(i) ?? 0) : 0), 0);
+  const avail = (count: number) => H - 2 * TOP - PAD * Math.max(count - 1, 0);
+  const scale = Math.min(avail(stores.length) / (colTotal("store") || 1), avail(cats.length) / (colTotal("category") || 1));
+  const pos = new Map<number, { y: number; h: number }>();
+  for (const kind of ["store", "category"] as const) {
+    let y = TOP;
+    flow.nodes.forEach((n, i) => {
+      if (n.kind !== kind) return;
+      const h = Math.max((value.get(i) ?? 0) * scale, 0);
+      pos.set(i, { y, h });
+      y += h + PAD;
+    });
+  }
+  const xL = M, xR = W - M - NODE;
+  const outCur = new Map<number, number>(), inCur = new Map<number, number>();
+  const links = [...flow.links].sort((a, b) => b.value - a.value);
   return (
     <View onLayout={onLayout} accessible accessibilityRole="image" accessibilityLabel="Flusso della spesa dai negozi alle categorie">
-      {w > 0 ? (
-        <Svg width={w} height={H + 4}>
-          {sorted.map((e) => {
-            const a = L.get(e.s)!, b = Rn.get(e.c)!, hh = e.total * scale;
-            const ya = a.y + (cursorL.get(e.s) ?? 0), yb = b.y + (cursorR.get(e.c) ?? 0);
-            cursorL.set(e.s, (cursorL.get(e.s) ?? 0) + hh);
-            cursorR.set(e.c, (cursorR.get(e.c) ?? 0) + hh);
-            const mx = (x0 + x1) / 2;
+      <ScrollView horizontal overScrollMode="never" showsHorizontalScrollIndicator={false}>
+        <Svg width={W} height={H}>
+          <Defs>
+            {links.map((l, i) => (
+              <LinearGradient key={i} id={`sk${i}`} gradientUnits="userSpaceOnUse" x1={xL + NODE} x2={xR} y1={0} y2={0}>
+                <Stop offset="0" stopColor={colorOf(flow.nodes[l.source]!)} />
+                <Stop offset="1" stopColor={colorOf(flow.nodes[l.target]!)} />
+              </LinearGradient>
+            ))}
+          </Defs>
+          {links.map((l, i) => {
+            const s = flow.nodes[l.source]!, d = flow.nodes[l.target]!;
+            const a = pos.get(l.source)!, b = pos.get(l.target)!, lw = Math.max(l.value * scale, 1);
+            const ya = a.y + (outCur.get(l.source) ?? 0) + lw / 2, yb = b.y + (inCur.get(l.target) ?? 0) + lw / 2;
+            outCur.set(l.source, (outCur.get(l.source) ?? 0) + lw);
+            inCur.set(l.target, (inCur.get(l.target) ?? 0) + lw);
+            const x0 = xL + NODE, x1 = xR, mx = (x0 + x1) / 2;
+            const active = hot === null || hot === key(s) || hot === key(d);
             return (
-              <Path
-                key={`${e.s}-${e.c}`} fill={categoryColorOf(e.c)} opacity={0.4}
-                d={`M ${x0} ${ya} C ${mx} ${ya} ${mx} ${yb} ${x1} ${yb} L ${x1} ${yb + hh} C ${mx} ${yb + hh} ${mx} ${ya + hh} ${x0} ${ya + hh} Z`}
+              <SankeyLink
+                key={i} active={active}
+                d={`M${x0},${ya} C${mx},${ya} ${mx},${yb} ${x1},${yb}`} stroke={`url(#sk${i})`} width={lw}
               />
             );
           })}
-          {stores.map(([s, v]) => {
-            const n = L.get(s)!;
+          {flow.nodes.map((n, i) => {
+            const p = pos.get(i)!, left = n.kind === "store";
+            const x = left ? xL : xR, dim = hot !== null && hot !== key(n);
             return (
-              <G key={s}>
-                <Rect x={LW} y={n.y} width={nodeW} height={n.h} rx={2} fill={s === otherLabel ? t.muted : storeColor(s)} />
-                <SvgText fontFamily="sans-serif" x={LW - 6} y={n.y + n.h / 2 + 4} fontSize={12} fill={t.text} textAnchor="end">
-                  {`${s.length > 14 ? `${s.slice(0, 13)}…` : s} ${Math.round(v)} €`}
-                </SvgText>
-              </G>
-            );
-          })}
-          {cats.map(([c, v]) => {
-            const n = Rn.get(c)!;
-            return (
-              <G key={c}>
-                <Rect x={x1} y={n.y} width={nodeW} height={n.h} rx={2} fill={categoryColorOf(c)} />
-                <SvgText fontFamily="sans-serif" x={x1 + nodeW + 6} y={n.y + n.h / 2 + 4} fontSize={12} fill={t.text}>
-                  {`${c.charAt(0).toUpperCase()}${c.slice(1, 5)}. ${Math.round(v)}`}
+              <G key={key(n)} onPress={() => setHot(hot === key(n) ? null : key(n))}>
+                <Rect x={x} y={p.y} width={NODE} height={Math.max(p.h, 2)} rx={3} fill={colorOf(n)} opacity={dim ? 0.35 : 1} />
+                <SvgText
+                  x={left ? x - 8 : x + NODE + 8} y={p.y + p.h / 2 + 4} fontSize={12} fontFamily="sans-serif"
+                  textAnchor={left ? "end" : "start"} fill={t.foreground} opacity={dim ? 0.4 : 1}
+                >
+                  <TSpan fontWeight="600">{name(n)}</TSpan>
+                  <TSpan dx={6} fill={t.mutedForeground}>{formatCompactCurrency(value.get(i) ?? 0)}</TSpan>
                 </SvgText>
               </G>
             );
           })}
         </Svg>
-      ) : <View style={{ height: H }} />}
+      </ScrollView>
     </View>
   );
+}
+
+/** Nastro del Sankey: stroke-opacity .45 → .08 con transizione di 200ms (`transition-[stroke-opacity]`). */
+const AnimatedPath = Animated.createAnimatedComponent(Path);
+function SankeyLink({ d, stroke, width, active }: { d: string; stroke: string; width: number; active: boolean }) {
+  const o = useSharedValue(active ? 0.45 : 0.08);
+  useEffect(() => { o.value = withTiming(active ? 0.45 : 0.08, { duration: DURATION.slow, easing: EASING.css }); }, [active, o]);
+  const props = useAnimatedProps(() => ({ strokeOpacity: o.value }));
+  return <AnimatedPath d={d} fill="none" stroke={stroke} strokeWidth={Math.max(width, 1)} animatedProps={props} />;
 }
 
 const SHORT_WEEKDAYS = ["L", "M", "M", "G", "V", "S", "D"];
@@ -1205,29 +1245,35 @@ export function Chip({ color, label, value, opacity }: { color: string; label: s
     <View
       style={{
         flexDirection: "row", gap: 8, alignItems: "center", borderWidth: 1, borderColor: t.border,
-        borderRadius: 10, paddingHorizontal: 12, minHeight: 40, backgroundColor: t.card,
+        borderRadius: tokens.radius.md, paddingHorizontal: 12, height: 36, backgroundColor: t.card,
       }}
     >
-      <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: color, opacity }} />
-      <Txt size={14}>{label}</Txt>
-      <Txt size={14} tone="muted">{value}</Txt>
+      <View style={{ width: 12, height: 12, borderRadius: 3, backgroundColor: color, opacity }} />
+      <Txt size="xs">{label}</Txt>
+      <Txt size="xs" tone="muted" style={{ fontVariant: ["tabular-nums"] }}>{value}</Txt>
     </View>
   );
 }
 
-/** Acquisti (x) contro prezzo medio (y); l'area della bolla è la spesa totale. */
-const niceMax = (v: number) => niceTicks(v).at(-1)!;
-
-export function Scatter({ points }: { points: { x: number; y: number; size: number; label: string }[] }) {
+/** Frequenza d'acquisto (x) × prezzo medio (y); l'area della bolla (60–600) è la spesa totale. h-64. */
+export function Scatter({
+  points, formatPrice = money,
+}: {
+  points: { x: number; y: number; size: number; label: string; color: string }[];
+  formatPrice?: (v: number) => string;
+}) {
   const t = useTheme();
   const [sel, setSel] = useState<number | null>(null);
   const [w, onLayout] = useWidth();
-  const H = 290, L = 44, R = 16, T = 20, B = 36;
+  const H = 256, L = 56, R = 16, T = 8, B = 46;
   const xMax = Math.max(...points.map((p) => p.x)) + 1;
-  const yTop = niceMax(Math.max(...points.map((p) => p.y), 1) * 1.1);
+  const yTicks = niceTicks(Math.ceil(Math.max(...points.map((p) => p.y), 0) * 1.2));
+  const yTop = yTicks[yTicks.length - 1] || 1;
   const sMax = Math.max(...points.map((p) => p.size), 0.01);
   const x = (v: number) => L + (v / xMax) * (w - L - R);
   const y = (v: number) => T + (H - T - B) * (1 - v / yTop);
+  const bottom = H - B;
+  const radius = (size: number) => Math.sqrt((60 + (540 * size) / sMax) / Math.PI);
   const near = (px: number, py: number) => {
     let best = -1, bd = 36;
     points.forEach((p, i) => {
@@ -1237,69 +1283,93 @@ export function Scatter({ points }: { points: { x: number; y: number; size: numb
     return best;
   };
   const scrub = useScrub((px, py) => { const i = near(px, py); if (i >= 0) setSel(i); });
-  const yTicks = [0, 1, 2, 3, 4].map((k) => (yTop * k) / 4);
   const xTicks = Array.from({ length: xMax + 1 }, (_, i) => i);
   const sp = sel !== null ? points[sel] : undefined;
   return (
-    <View onLayout={onLayout}>
+    <View onLayout={onLayout} style={{ height: H }}>
       <GestureDetector gesture={scrub}>
-      <View collapsable={false}>
-      <Bubble
-        tip={sp ? { x: x(sp.x), y: y(sp.y) - (5 + 11 * Math.sqrt(sp.size / sMax)), text: `${sp.label} · ${sp.x} acquisti · media ${money(sp.y)} · spesa ${money(sp.size)}` } : null}
-        w={w}
-      />
-      {w > 0 ? (
-        <Svg width={w} height={H}>
-          <Rect x={L} y={T} width={w - L - R} height={H - T - B} fill="none" stroke={t.border} />
-          {yTicks.map((v) => (
-            <G key={v}>
-              <SvgLine x1={L} x2={w - R} y1={y(v)} y2={y(v)} stroke={t.border} />
-              <SvgText fontFamily="sans-serif" x={L - 6} y={y(v) + 4} fontSize={12} fill={t.muted} textAnchor="end">{`${Math.round(v)} €`}</SvgText>
-            </G>
-          ))}
-          {xTicks.map((v) => (
-            <G key={v}>
-              <SvgLine x1={x(v)} x2={x(v)} y1={T} y2={H - B} stroke={t.border} />
-              <SvgText fontFamily="sans-serif" x={x(v)} y={H - B + 16} fontSize={12} fill={t.muted} textAnchor="middle">{v}</SvgText>
-            </G>
-          ))}
-          <SvgText fontFamily="sans-serif" x={(L + w - R) / 2} y={H - 4} fontSize={13} fill={t.muted} textAnchor="middle">Acquisti</SvgText>
-          {points.map((p, i) => (
-            <Circle
-              key={i} cx={x(p.x)} cy={y(p.y)} r={5 + 11 * Math.sqrt(p.size / sMax)} fill={t.brand}
-              opacity={sel === null || sel === i ? 0.8 : 0.35} onPress={() => setSel(sel === i ? null : i)}
-            />
-          ))}
-        </Svg>
-      ) : <View style={{ height: H }} />}
-      </View>
+        <View collapsable={false} style={{ height: H }}>
+          {w > 0 ? (
+            <>
+              <Svg width={w} height={H}>
+                <GridLines ys={yTicks.map(y)} x1={L} x2={w - R} />
+                {xTicks.map((v) => <SvgLine key={v} x1={x(v)} x2={x(v)} y1={T} y2={bottom} stroke={t.border} />)}
+                <YAxisLabels ticks={yTicks} y={y} format={compact} />
+                <XAxisLabels axisLine x1={L} x2={w - R} top={bottom} items={xTicks.map((v) => ({ x: x(v), label: String(v) }))} />
+                <SvgText x={(L + w - R) / 2} y={H - 8} fontSize={12} fontFamily="sans-serif" fill={t.mutedForeground} textAnchor="middle">Acquisti</SvgText>
+                {points.map((p, i) => (
+                  <Circle
+                    key={i} cx={x(p.x)} cy={y(p.y)} r={radius(p.size)} fill={p.color} fillOpacity={0.75}
+                    stroke={t.card} strokeWidth={2} onPress={() => setSel(sel === i ? null : i)}
+                  />
+                ))}
+              </Svg>
+              <ChartTooltip
+                point={sp ? { x: x(sp.x), y: y(sp.y) } : null}
+                area={{ x: L, y: T, width: w - L - R, height: bottom - T }}
+                label={sp?.label ?? ""}
+                items={sp ? [
+                  { name: "Acquisti", value: formatNumber(sp.x, 0), color: t.popoverForeground },
+                  { name: "Prezzo medio", value: formatPrice(sp.y), color: t.popoverForeground },
+                  { name: "Spesa totale", value: money(sp.size), color: t.popoverForeground },
+                ] : []}
+              />
+            </>
+          ) : null}
+        </View>
       </GestureDetector>
     </View>
   );
 }
 
-/** Linee su asse temporale (un punto per giorno), una serie per negozio: Andamento del prezzo. */
+/** Quadrante a semicerchio dell'inflazione (200×112, tratto 14): zero in alto, rincari a destra. */
+const AnimatedGaugePath = Animated.createAnimatedComponent(Path);
+export function Gauge({ rate }: { rate: number }) {
+  const t = useTheme();
+  const clamped = Math.max(-10, Math.min(10, rate));
+  const angle = (clamped / 10) * 90;
+  const color = rate > 0.05 ? t.increase : rate < -0.05 ? t.saving : t.mutedForeground;
+  const rad = (deg: number) => ((deg - 90) * Math.PI) / 180;
+  const ex = 100 + 80 * Math.cos(rad(angle)), ey = 100 + 80 * Math.sin(rad(angle));
+  // dash-draw: stroke-dashoffset da 260 a 0 in 1s (.2,.8,.2,1).
+  const off = useSharedValue(260);
+  useEffect(() => { off.value = 260; off.value = withTiming(0, { duration: DURATION.s1000, easing: EASING.dash }); }, [angle, off]);
+  const props = useAnimatedProps(() => ({ strokeDashoffset: off.value }));
+  return (
+    <Svg width={200} height={112} viewBox="0 0 200 112" accessibilityElementsHidden>
+      <Path d="M20,100 A80,80 0 0 1 180,100" fill="none" stroke={t.muted} strokeWidth={14} strokeLinecap="round" />
+      {Math.abs(angle) > 0.5 ? (
+        <AnimatedGaugePath
+          d={`M100,20 A80,80 0 0 ${angle > 0 ? 1 : 0} ${ex},${ey}`} fill="none" stroke={color} strokeWidth={14}
+          strokeLinecap="round" strokeDasharray={260} animatedProps={props}
+        />
+      ) : null}
+      <SvgLine x1={100} y1={12} x2={100} y2={28} stroke={t.border} strokeWidth={2} />
+      <Circle cx={ex} cy={ey} r={9} fill={t.card} stroke={color} strokeWidth={4} />
+    </Svg>
+  );
+}
+
+/** Andamento del prezzo (LineChart h-64, margini 8/16/0/0, punti r4 con anello card, una linea per negozio). */
 export function MultiLine({
-  series, label,
+  series, label, formatPrice = money,
 }: {
   series: { name: string; color: string; points: { day: string; value: number }[] }[];
   label: string;
+  formatPrice?: (v: number) => string;
 }) {
   const t = useTheme();
   const [w, onLayout] = useWidth();
   const [sel, setSel] = useState<{ name: string; day: string } | null>(null);
-  const H = 256, L = 56, R = 16, T = 12, B = 26;
+  const H = 256, L = 56, R = 16, T = 8, B = 30;
   const all = series.flatMap((s) => s.points);
-  const time = (d: string) => Date.parse(`${d}T12:00:00Z`);
-  const t0 = Math.min(...all.map((p) => time(p.day))), t1 = Math.max(...all.map((p) => time(p.day)));
-  let lo = Math.min(...all.map((p) => p.value)), hi = Math.max(...all.map((p) => p.value));
-  if (hi - lo < 0.01) { lo -= 0.5; hi += 0.5; }
-  const pad = (hi - lo) * 0.1;
-  lo = Math.max(0, lo - pad); hi += pad;
-  const ticks = [0, 1, 2, 3, 4].map((k) => lo + ((hi - lo) * k) / 4);
-  const x = (d: string) => L + (t1 === t0 ? (w - L - R) / 2 : ((time(d) - t0) / (t1 - t0)) * (w - L - R));
-  const y = (v: number) => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
-  const short = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "short", timeZone: "UTC" });
+  const days = [...new Set(all.map((p) => p.day))].sort();
+  const lo0 = Math.min(...all.map((p) => p.value)), hi0 = Math.max(...all.map((p) => p.value));
+  const ticks = niceTicks(hi0, lo0);
+  const lo = ticks[0]!, hi = ticks[ticks.length - 1]!;
+  const x = (d: string) => L + (days.length <= 1 ? (w - L - R) / 2 : (days.indexOf(d) / (days.length - 1)) * (w - L - R));
+  const y = (v: number) => T + (H - T - B) * (1 - (hi === lo ? 0.5 : (v - lo) / (hi - lo)));
+  const bottom = H - B;
   const nearest = (px: number, py: number) => {
     let best: { name: string; day: string } | null = null, bd = Infinity;
     series.forEach((se) => se.points.forEach((p) => {
@@ -1309,48 +1379,45 @@ export function MultiLine({
     return best;
   };
   const scrub = useScrub((px, py) => { const b = nearest(px, py); if (b) setSel(b); });
-  const first = new Date(t0).toISOString().slice(0, 10), last = new Date(t1).toISOString().slice(0, 10);
+  const pt = sel ? series.find((s) => s.name === sel.name)?.points.find((p) => p.day === sel.day) : undefined;
+  const step = Math.max(1, Math.ceil(days.length / Math.max(Math.floor((w - L - R) / 56), 1)));
   return (
     <View onLayout={onLayout} accessible accessibilityRole="image" accessibilityLabel={label}>
       <GestureDetector gesture={scrub}>
-      <View collapsable={false}>
-      <Bubble
-        tip={(() => {
-          const pt = sel && series.find((s) => s.name === sel.name)?.points.find((p) => p.day === sel.day);
-          return sel && pt ? { x: x(sel.day), y: y(pt.value), text: `${sel.name} · ${short(sel.day)} · ${money(pt.value)}` } : null;
-        })()}
-        w={w}
-      />
-      {w > 0 ? (
-        <Svg width={w} height={H}>
-          {ticks.map((v) => (
-            <G key={v}>
-              <SvgLine x1={L} x2={w - R} y1={y(v)} y2={y(v)} stroke={t.border} strokeWidth={1} />
-              <SvgText fontFamily="sans-serif" x={L - 8} y={y(v) + 4} fontSize={12} fill={t.muted} textAnchor="end">{money(v)}</SvgText>
-            </G>
-          ))}
-          <SvgText fontFamily="sans-serif" x={L} y={H - 6} fontSize={12} fill={t.muted} textAnchor="start">{short(first)}</SvgText>
-          {last !== first ? (
-            <SvgText fontFamily="sans-serif" x={w - R} y={H - 6} fontSize={12} fill={t.muted} textAnchor="end">{short(last)}</SvgText>
-          ) : null}
-          {series.map((s) => (
-            <G key={s.name}>
-              <Polyline
-                points={s.points.map((p) => `${x(p.day)},${y(p.value)}`).join(" ")}
-                fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round"
-              />
-              {s.points.map((p) => (
-                <Circle
-                  key={p.day} cx={x(p.day)} cy={y(p.value)} r={sel?.name === s.name && sel.day === p.day ? 6 : 4}
-                  fill={s.color} stroke={t.card} strokeWidth={2}
-                  onPress={() => setSel(sel?.name === s.name && sel.day === p.day ? null : { name: s.name, day: p.day })}
+        <View collapsable={false} style={{ height: H }}>
+          {w > 0 ? (
+            <>
+              <Svg width={w} height={H}>
+                <GridLines ys={ticks.map(y)} x1={L} x2={w - R} />
+                <YAxisLabels ticks={ticks} y={y} format={compact} />
+                <XAxisLabels
+                  axisLine x1={L} x2={w - R} top={bottom}
+                  items={days.flatMap((d, i) => (i % step === 0 ? [{ x: x(d), label: formatShortDay(d) }] : []))}
                 />
-              ))}
-            </G>
-          ))}
-        </Svg>
-      ) : <View style={{ height: H }} />}
-      </View>
+                {series.map((s) => (
+                  <G key={s.name}>
+                    <Polyline points={s.points.map((p) => `${x(p.day)},${y(p.value)}`).join(" ")} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" />
+                    {s.points.map((p) => {
+                      const on = sel?.name === s.name && sel.day === p.day;
+                      return (
+                        <Circle
+                          key={p.day} cx={x(p.day)} cy={y(p.value)} r={on ? 6 : 4} fill={s.color} stroke={t.card} strokeWidth={2}
+                          onPress={() => setSel(on ? null : { name: s.name, day: p.day })}
+                        />
+                      );
+                    })}
+                  </G>
+                ))}
+              </Svg>
+              <ChartTooltip
+                point={sel && pt ? { x: x(sel.day), y: y(pt.value) } : null}
+                area={{ x: L, y: T, width: w - L - R, height: bottom - T }}
+                label={sel ? formatDate(`${sel.day}T12:00:00Z`) : ""}
+                items={sel && pt ? [{ name: sel.name, value: formatPrice(pt.value), color: series.find((s) => s.name === sel.name)!.color }] : []}
+              />
+            </>
+          ) : null}
+        </View>
       </GestureDetector>
     </View>
   );
