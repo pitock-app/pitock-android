@@ -46,7 +46,7 @@ Dettaglio riga per riga (differenze, causa file:riga, correzione esatta): `docs/
 | auth callback | src/app/auth/callback.tsx | 0 / 0 / 1 | — | merged 70df5a3, attesa verifica visiva |
 | shell / user menu | src/app/(tabs)/_layout.tsx | 0 / 0 / 2 | hook GET /v1/me (dati) | merged 70df5a3, attesa verifica visiva |
 | dashboard | src/app/(tabs)/index.tsx, src/ui/dash.tsx, charts.tsx | 16 / 12 / 3 | Select, DateField, BarList, ChartTooltip, DataTable, AnimatedNumber; calcoli web in src/lib/shared (dati) | in corso (ondata 1) |
-| chat | src/ui/chat-panel.tsx | 5 / 3 / 0 | Input multiline, DataTable | aperto |
+| chat | src/ui/chat-panel.tsx | 5 / 3 / 0 | Input multiline, DataTable | merged, attesa verifica visiva (tastiera nel Modal da verificare) |
 | receipts | src/app/(tabs)/receipts.tsx | 7 / 5 / 1 | Select, DateField, StatusBadge/SourceBadge | merged, attesa verifica visiva |
 | receipt-detail (+ edit inline) | src/app/(tabs)/receipt/[id].tsx, edit.tsx, src/ui/receipt-form.tsx | 15 / 5 / 0 | Select, Field, DateField datetime, Dialog; validazione (dati?) | merged, attesa verifica visiva |
 | reconciliation | src/app/(tabs)/accounts.tsx, src/ui/flow.tsx | 6 / 4 / 0 | Select, DateField, toast description, DataTable/details | merged, attesa verifica visiva (contenitore Sankey dipende da ChartCard dashboard) |
