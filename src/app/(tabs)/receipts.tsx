@@ -133,7 +133,7 @@ export default function Receipts() {
           signal,
           params: {
             query: {
-              limit: 30,
+              limit: 20,
               cursor: pageParam,
               q: q || undefined,
               from: range.from,
@@ -151,7 +151,7 @@ export default function Receipts() {
       query.state.data?.pages.some((p) =>
         p.items.some((i) => i.status === "uploaded" || i.status === "processing"),
       )
-        ? 4000
+        ? 3000
         : false,
   });
 
@@ -241,15 +241,15 @@ export default function Receipts() {
               <Input
                 {...c} height={44} value={search} onChangeText={setSearch} maxLength={100}
                 placeholder="Es. Esselunga" returnKeyType="search" autoComplete="off" autoCorrect={false}
-                inputStyle={{ paddingLeft: 36 }}
+                inputStyle={{ paddingLeft: 36, paddingRight: 26 }}
               />
               {search ? (
                 <Pressable
                   accessibilityLabel="Cancella" hitSlop={12} onPress={() => setSearch("")}
-                  style={{ position: "absolute", right: 14, top: 17 }}
+                  style={{ position: "absolute", right: 11, top: 13.5 }}
                 >
                   {/* pulsante di annullamento di input type=search in Chrome */}
-                  <Icon name="x" size={10} color="rgb(53, 89, 152)" />
+                  <Icon name="x" size={17} strokeWidth={2.5} color="rgb(53, 89, 152)" />
                 </Pressable>
               ) : null}
             </View>
