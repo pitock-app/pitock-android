@@ -1,6 +1,6 @@
 import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { Image } from "expo-image";
-import { useNavigation, useRoute } from "expo-router";
+import { NavigationContext, NavigationRouteContext } from "expo-router/react-navigation";
 import { createContext, useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from "react";
 import {
   KeyboardAvoidingView, Linking, Pressable, RefreshControl, ScrollView, Text, TextInput, View,
@@ -166,9 +166,12 @@ export function scrollToTop(routeKey: string) {
  * animazione, come la nuova navigazione della web. Vale per ScrollView e FlatList.
  */
 export function useScrollToTopOnTabPress(ref: RefObject<Scrollable | null>) {
-  const navigation = useNavigation();
-  const route = useRoute();
+  // Contesti letti direttamente: fuori da una rotta (es. Screen di attesa nel layout radice)
+  // sono undefined e l'hook non fa niente, invece di lanciare come useRoute().
+  const navigation = useContext(NavigationContext);
+  const route = useContext(NavigationRouteContext);
   useEffect(() => {
+    if (!navigation || !route) return;
     const top = () => {
       ref.current?.scrollTo?.({ y: 0, animated: false });
       ref.current?.scrollToOffset?.({ offset: 0, animated: false });
@@ -182,7 +185,7 @@ export function useScrollToTopOnTabPress(ref: RefObject<Scrollable | null>) {
       set.delete(top);
       off();
     };
-  }, [navigation, route.key, ref]);
+  }, [navigation, route?.key, ref]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /**
@@ -518,7 +521,7 @@ export function Tabs<T extends string>({
         return (
           <Pressable
             key={o} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onChange(o)}
-            style={{ flex: 1, height: 25, minWidth: widest }}
+            style={{ flexGrow: 1, height: 25, minWidth: widest }}
           >
             <Animated.View
               style={[
