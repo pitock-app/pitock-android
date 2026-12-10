@@ -28,6 +28,10 @@ Ondata 1 (in corso): auth+shell, dashboard, receipts, receipt-detail+edit. Ondat
 ## Eccezioni proposte (da approvare a fine fase 5)
 - Pull-to-refresh (index, receipts, accounts, receipt/[id]): in Chrome/TWA il gesto ricarica tutta la pagina; su Android fa un refetch che mantiene lista e filtri. Proposta: tenerlo.
 
+- Chiave API: secureTextEntry al posto di -webkit-text-security (pallini equivalenti).
+- Export JSON: foglio di condivisione Android al posto del download diretto (stesso nome file, mime, endpoint).
+- Dashboard: stato "Aggiungi il tuo primo scontrino" assente (nessuna API in lib per il conteggio di sempre); mostra sempre "Nessuna spesa nel periodo".
+
 ## Note pre-esistenti
 - Miniature scontrini: Android non applica `safeFileUrl` della web all'URL dell'immagine (era così prima della fase 4).
 
@@ -62,3 +66,14 @@ Screen variante auth; Card titolo/descrizione ReactNode + Section con border; Fi
 | login, register | nessun focus sul primo campo non valido dopo submit | Field non inoltra la ref (components.tsx) | bassa |
 | receipt-detail, add-manuale | errore solo su Categoria, Metodo o Data e ora non sposta il focus | Select e DateField non ricevono focus | bassa |
 | receipt-detail | refetch ogni 8 min per rinnovare l'URL firmato rimonta il viewer (zoom torna a 1); la web non lo fa | [id].tsx | bassa |
+
+## Da consolidare nei componenti base (design-system-architect, dopo merge dashboard)
+- Field: inoltrare ref (focus primo campo invalido); Select/DateField focusabili.
+- Badge: varianti piene emerald700/emerald400, destructive (red600 dark), amber400/amber950 (oggi SolidBadge locale in add.tsx).
+- Button: fondo personalizzato / variante ambra, px configurabile (oggi SolidButton locale in add.tsx; save px-6 nel form).
+- Icon: alias "check" = circle-check sbagliato; serve "check" lucide semplice.
+- ReceiptFormView: prop savedAction (azione toast "Apri scontrino") e onChange.
+- needsAiSettings/suggestsOwnKey: codici AI copiati in add.tsx → errors.ts (livello dati, chiedere).
+- Chat: costante cursore recharts #ccc e DURATION grafici → tokens/charts.tsx condivisi.
+- Combobox modello (settings-ai) → componente base se serve altrove.
+- DialogActions: opzione per disabilitare anche "Annulla" durante l'attesa (web: opacità .5).
