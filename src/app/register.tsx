@@ -5,19 +5,17 @@ import { Linking, Pressable, useColorScheme, View } from "react-native";
 import { useTheme } from "@/ui/theme";
 import { Button, Card, ErrorText, Field, Screen, Txt } from "@/ui/components";
 import { authErrorMessage } from "@/lib/errors";
+import { consentMetadata, PRIVACY_URL, TERMS_URL } from "@/lib/legal";
 import { AUTH_CALLBACK_URL, supabase } from "@/lib/supabase";
 
-/** Deve coincidere con la versione della pagina /legal del sito. */
-const LEGAL_VERSION = "2026-12";
-const LEGAL_URL = "https://pitock-web.vercel.app/legal";
 
 function Consent({
-  value, onChange, label,
-}: { value: boolean; onChange: (value: boolean) => void; label: string }) {
+  value, onChange, label, linkLabel, url,
+}: { value: boolean; onChange: (value: boolean) => void; label: string; linkLabel: string; url: string }) {
   const t = useTheme();
   return (
     <Pressable
-      accessibilityRole="checkbox" accessibilityState={{ checked: value }}
+      accessibilityRole="checkbox" accessibilityLabel={label} accessibilityState={{ checked: value }}
       onPress={() => onChange(!value)}
       style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}
     >
@@ -29,8 +27,11 @@ function Consent({
       />
       <Txt style={{ flex: 1 }}>
         {label}{" "}
-        <Txt style={{ textDecorationLine: "underline" }} onPress={() => void Linking.openURL(LEGAL_URL)}>
-          Termini e privacy
+        <Txt
+          accessibilityRole="link" accessibilityLabel={linkLabel} style={{ textDecorationLine: "underline" }}
+          onPress={() => void Linking.openURL(url)}
+        >
+          {linkLabel}
         </Txt>
       </Txt>
     </Pressable>
@@ -61,8 +62,7 @@ export default function Register() {
       password,
       options: {
         emailRedirectTo: AUTH_CALLBACK_URL,
-        // Prova del consenso (art. 7 GDPR), come sul web: testo accettato e momento.
-        data: { consent_at: new Date().toISOString(), consent_version: LEGAL_VERSION },
+        data: consentMetadata(),
       },
     });
     setBusy(false);
@@ -103,14 +103,27 @@ export default function Register() {
         />
         <Consent
           value={terms} onChange={setTerms}
-          label="Accetto i termini di servizio e ho letto l'informativa privacy."
+          label="Accetto i termini di servizio e dichiaro di avere almeno 18 anni."
+          linkLabel="Termini di servizio" url={TERMS_URL}
         />
         <Consent
           value={health} onChange={setHealth}
           label="Acconsento al trattamento dei dati sanitari eventualmente presenti negli scontrini (es. farmacia), letti da un modello di IA."
+          linkLabel="Informativa privacy" url={PRIVACY_URL}
         />
         <ErrorText error={error} />
         <Button title="Registrati" busy={busy} onPress={() => void submit()} />
+        <Txt size={12}>
+          Titolare: Michele Cocca. Usiamo i tuoi dati per creare l'account e fornire il servizio. Sono conservati su Supabase (UE);
+          scontrini, estratti conto e chat sono letti da provider di IA, anche fuori UE con garanzie adeguate. Li conserviamo fino
+          alla cancellazione dell'account. Hai i diritti di accesso, rettifica, cancellazione e gli altri previsti dal GDPR.{" "}
+          <Txt
+            accessibilityRole="link" size={12} style={{ textDecorationLine: "underline" }}
+            onPress={() => void Linking.openURL(PRIVACY_URL)}
+          >
+            Informativa privacy completa
+          </Txt>
+        </Txt>
         <Txt style={{ textAlign: "center" }}>
           Hai già un account?{" "}
           <Txt style={{ textDecorationLine: "underline" }} onPress={() => router.replace("/login")}>

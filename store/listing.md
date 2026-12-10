@@ -21,8 +21,8 @@ Testi e risposte da copiare in Play Console. Le immagini sono in questa cartella
   Le stime e i consigli sono indicativi e non sono consulenza finanziaria.
 
 - **Categoria:** Finanza
-- **Email di contatto:** _da compilare_
-- **Privacy policy:** `https://<dominio di pitock-web>/legal`
+- **Email di contatto:** michelecocca.mc@gmail.com
+- **Privacy policy:** `https://pitock-web.vercel.app/legal`
 
 ## Sicurezza dei dati
 
