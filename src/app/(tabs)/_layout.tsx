@@ -94,9 +94,6 @@ function ThemeToggle() {
   );
 }
 
-// Fuori dalla barra: dettaglio e form scontrino (dentro la shell come nella web) e impostazioni.
-const hidden = { href: null } as const;
-
 /**
  * La shell della web (AppShell): header sticky, bottom nav fissa, chat in dialog, cambio pagina
  * senza animazioni. Ogni scena è un bersaglio di blur per header e nav.
@@ -137,13 +134,14 @@ export default function TabsLayout() {
         <Tabs.Screen name="add" options={{ title: "Aggiungi" }} />
         <Tabs.Screen name="receipts" options={{ title: "Scontrini" }} />
         <Tabs.Screen name="accounts" options={{ title: "Riconciliazione" }} />
-        <Tabs.Screen name="receipt/[id]" options={hidden} />
-        <Tabs.Screen name="receipt/edit" options={hidden} />
-        <Tabs.Screen name="receipt/manual" options={hidden} />
-        <Tabs.Screen name="settings" options={hidden} />
-        <Tabs.Screen name="settings-ai" options={hidden} />
-        <Tabs.Screen name="settings-usage" options={hidden} />
-        <Tabs.Screen name="settings-account" options={hidden} />
+        {/* Fuori dalla barra (BottomNav mostra solo le sue voci). Niente href: null: expo-router 58 rimanda alla tab iniziale una tab nascosta che riceve il focus. */}
+        <Tabs.Screen name="receipt/[id]" />
+        <Tabs.Screen name="receipt/edit" />
+        <Tabs.Screen name="receipt/manual" />
+        <Tabs.Screen name="settings" />
+        <Tabs.Screen name="settings-ai" />
+        <Tabs.Screen name="settings-usage" />
+        <Tabs.Screen name="settings-account" />
       </Tabs>
       <ChatDialog>
         <ChatPanel />
