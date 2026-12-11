@@ -18,7 +18,7 @@ export function SettingsShell({
   const t = useTheme();
   const router = useRouter();
   return (
-    <Screen onRefresh={onRefresh}>
+    <Screen onRefresh={onRefresh} footer={active === "account"}>
       <PageHeader title="Impostazioni" description="Provider AI, consumo e account." />
       <View accessibilityRole="tablist" style={{ borderBottomWidth: 1, borderBottomColor: t.border }}>
         <ScrollView horizontal overScrollMode="never" showsHorizontalScrollIndicator={false} contentContainerStyle={{ padding: 4, gap: 4 }}>

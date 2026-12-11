@@ -229,10 +229,13 @@ function useFocusHandle(ref: Ref<Focusable> | undefined) {
  * sotto, nello stesso scroll. `top`: fuori dalla shell, lascia la barra di stato sopra lo scroll.
  * `variant="auth"`: layout `(auth)` della web, `<main>` min-h-dvh centrato in verticale e in
  * orizzontale, gap-8, px-4 py-10, `<Logo size={40}/>` sopra e figli larghi al più max-w-sm (384).
+ * `footer`: SiteFooter solo dove serve (scelta utente: solo nelle impostazioni Account, non come sulla web).
  */
 export function Screen({
-  children, top, onRefresh, gap = 24, variant = "page",
-}: { children: ReactNode; top?: boolean; onRefresh?: () => Promise<unknown>; gap?: number; variant?: "page" | "auth" }) {
+  children, top, onRefresh, gap = 24, variant = "page", footer = false,
+}: {
+  children: ReactNode; top?: boolean; onRefresh?: () => Promise<unknown>; gap?: number; variant?: "page" | "auth"; footer?: boolean;
+}) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const frame = useSafeAreaFrame();
@@ -282,7 +285,7 @@ export function Screen({
           ) : (
             <View style={{ gap, ...padding, minHeight: frame.height - statusBar }}>{children}</View>
           )}
-          <SiteFooter />
+          {footer && <SiteFooter />}
         </ScrollView>
       </ScreenScroll.Provider>
     </KeyboardAvoidingView>
