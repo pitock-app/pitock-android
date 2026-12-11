@@ -23,12 +23,13 @@ export const BlurTarget = ({ target, children }: { target: Target; children: Rea
 );
 
 /**
- * Raggio CSS (deviazione standard in px CSS) -> raggio di RenderEffect in px fisici
- * (Skia: sigma = 0.57735 * raggio + 0.5).
- * shortcut: Dimezis può lavorare su una bitmap ridotta; se il visual-verifier vede un blur
- * diverso dalla web, correggere qui con un fattore misurato.
+ * Raggio CSS (deviazione standard in px CSS) -> raggio da passare a Dimezis BlurView, in px fisici
+ * (Skia: sigma = 0.57735 * raggio + 0.5). BlurView 3.1 (RenderNodeBlurController.applyBlur)
+ * moltiplica il raggio per lo scaleFactor di default, 4: va diviso qui.
  */
-export const blurRadiusPx = (cssPx: number) => Math.max(0, (cssPx * PixelRatio.get() - 0.5) / 0.57735);
+const DIMEZIS_SCALE_FACTOR = 4;
+export const blurRadiusPx = (cssPx: number) =>
+  Math.max(0, (cssPx * PixelRatio.get() - 0.5) / 0.57735 / DIMEZIS_SCALE_FACTOR);
 
 /**
  * Strato di sfocatura a tutto riquadro, da mettere sotto il fondo semitrasparente

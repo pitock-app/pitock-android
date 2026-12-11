@@ -95,7 +95,7 @@ Token generati, mai scritti a mano:
 |---|---|---|
 | Ombre multiple, ring, inset (`shadow-*`, `ring-*`, `.dash-hero` inset) | `boxShadow` nativo di RN 0.88 con le stesse stringhe | supporta liste, spread e `inset`; mai `elevation` |
 | `ring-1` delle card/popup | `boxShadow 0 0 0 1px` invece di `border` | il ring sta fuori dal box: misure identiche alla web |
-| `backdrop-blur` di header (8px), bottom nav (8px), overlay di dialog/chat (4px) | expo-blur `BlurView` (`dimezisBlurViewSdk31Plus`) sotto il fondo semitrasparente; bersagli: `rootBlurTarget` (navigazione intera, layout radice) per i Modal, `sceneBlurTarget(route.key)` (`screenLayout` delle tab) per header e nav, che non possono stare dentro il proprio bersaglio. Velo della tinta annullato con `intensity` 0.01 e raggio via `blurReductionFactor`; raggio CSS → px fisici con `blurRadiusPx` (sigma Skia) | RN non ha backdrop-filter |
+| `backdrop-blur` di header (8px), bottom nav (8px), overlay di dialog/chat (4px) | expo-blur `BlurView` (`dimezisBlurViewSdk31Plus`) sotto il fondo semitrasparente; bersagli: `rootBlurTarget` (navigazione intera, layout radice) per i Modal, `sceneBlurTarget(route.key)` (`screenLayout` delle tab) per header e nav, che non possono stare dentro il proprio bersaglio. Velo della tinta annullato con `intensity` 0.01 e raggio via `blurReductionFactor`; raggio CSS → px fisici con `blurRadiusPx` (sigma Skia, diviso per lo scaleFactor 4 che BlurView 3.1 applica al raggio) | RN non ha backdrop-filter |
 | `bg-card/80 backdrop-blur-xl` dentro la pagina | solo `bg-card/80`: il BlurView non può stare nel bersaglio della propria scena; sotto c'è il fondo pagina uniforme, quindi il blur non si vede | |
 | Gradienti lineari e radiali (`.dash-hero`, `.dash-pill`, `.land-*`) | `backgroundImage` nativo di RN 0.88 (`linear-gradient`/`radial-gradient` CSS); `rem` → px, `color-mix(… X%, transparent)` → `alpha(c, X)` | nessuna dipendenza; `expo-linear-gradient` non serve |
 | Testo in gradiente (`.dash-hero-total`, `background-clip: text`) | `GradientText`: `@react-native-masked-view/masked-view` con il testo come maschera di una View `backgroundImage`; `color-mix` tra colori opachi con `mixOklab` | RN non ha background-clip text |
@@ -198,6 +198,6 @@ Nessuna spring nella web (niente framer-motion): tutto è CSS con durata ed easi
 1. Font scaling disattivato (decisione confermata).
 2. Barra di navigazione Android: colore delle icone al cambio tema manuale da verificare (visual-verifier); se non segue lo schema serve `expo-navigation-bar` o `androidNavigationBar` in app.json.
 3. Overscroll: `overScrollMode="never"` in `Screen`; il pull-to-refresh di Chrome ha uno spinner diverso da `RefreshControl`.
-4. Raggio del blur: formula sigma Skia; se Dimezis lavora su bitmap ridotta va calibrato sul dispositivo (`blurRadiusPx`).
+4. Raggio del blur: formula sigma Skia diviso 4 (BlurView 3.1 `applyBlur` moltiplica per lo scaleFactor); da confermare sul dispositivo (`blurRadiusPx`).
 5. Toast sopra i Modal (vedi sopra).
 6. Contenuto della chat (`chat-panel.tsx`) da rifare sulla web: ha ancora intestazione e stili della vecchia tab.

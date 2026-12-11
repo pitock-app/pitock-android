@@ -33,7 +33,9 @@ export function AppHeader({ routeKey, navigation, right }: { routeKey: string; n
         <Backdrop target={sceneBlurTarget(routeKey)} blur={tokens.blur.DEFAULT} />
         <View style={[StyleSheet.absoluteFill, { backgroundColor: alpha(t.background, 0.95) }]} />
         {/* Link a /dashboard: nessun feedback al tocco, come il link della web. */}
-        <Pressable accessibilityRole="link" accessibilityLabel="Dashboard" onPress={() => goHome(navigation)}>
+        {/* paddingBottom 7: sulla web <a> è un blocco con un inline-flex sulla linea di base; lo strut
+            (text-base, leading 24) aggiunge 7px sotto il logo, quindi il box è 35 e il logo sta a top 10, non 13.5. */}
+        <Pressable accessibilityRole="link" accessibilityLabel="Dashboard" onPress={() => goHome(navigation)} style={{ paddingBottom: 7 }}>
           <Logo size={28} />
         </Pressable>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0, flexShrink: 1 }}>{right}</View>
