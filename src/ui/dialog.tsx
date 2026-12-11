@@ -49,13 +49,16 @@ export function Dialog({
       <View style={{ position: "absolute", top: insets.top, left: 0, right: 0, bottom: 0 }}>
         <Overlay closing={closing} onPress={alert ? undefined : onClose} />
       </View>
-      {/* Centrato sotto la barra di stato. */}
-      <View pointerEvents="box-none" style={{ flex: 1, justifyContent: "center", paddingHorizontal: 16, paddingTop: insets.top }}>
+      {/* Centrato nel viewport della web: tra barra di stato e barra di navigazione. */}
+      <View
+        pointerEvents="box-none"
+        style={{ flex: 1, justifyContent: "center", paddingHorizontal: 16, paddingTop: insets.top, paddingBottom: insets.bottom }}
+      >
         <Animated.View
           accessibilityViewIsModal
           style={[
             {
-              maxHeight: height - 32 - insets.top, backgroundColor: t.popover, borderRadius: tokens.radius.xl,
+              maxHeight: height - 32 - insets.top - insets.bottom, backgroundColor: t.popover, borderRadius: tokens.radius.xl,
               overflow: "hidden", boxShadow: ring(alpha(t.foreground, 0.1)),
             },
             closing ? POPUP_OUT : POPUP_IN,
