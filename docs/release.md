@@ -45,7 +45,7 @@ flowchart TD
   G --> H[pnpm prebuild]
   H --> I[gradlew bundleRelease with injected signing]
   I --> J[Upload AAB as workflow artifact]
-  J --> K[Publish to Google Play: production track, status completed]
+  J --> K[Publish to Google Play: alpha (closed testing) track, status completed]
 ```
 
 Steps in detail:
@@ -61,7 +61,7 @@ Steps in detail:
    file is deleted after the build.
 5. **Artifact**: the AAB is uploaded as `app-release-<run number>`; it can be downloaded from the run page (useful
    for the first, manual upload to Play Console).
-6. **Publish**: `r0adkll/upload-google-play@v1` uploads the AAB for package `app.pitock` to the `production`
+6. **Publish**: `r0adkll/upload-google-play@v1` uploads the AAB for package `app.pitock` to the `alpha`
    track with status `completed`.
 
 ### Repository configuration

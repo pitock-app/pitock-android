@@ -80,6 +80,6 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: app.pitock
           releaseFiles: android/app/build/outputs/bundle/release/app-release.aab
-          # internal finché non c'è il test chiuso, poi alpha, poi production.
-          track: internal
+          # alpha: test chiuso con i tester; production solo dopo il test chiuso.
+          track: alpha
           status: completed
