@@ -38,7 +38,9 @@ export function contextOptions({ dsf = 2.625, colorScheme = 'light', auth = fals
 
 export async function launch() {
   if (!BASE) throw new Error('PITOCK_WEB_URL non impostata');
-  return chromium.launch();
+  // Chrome Android non applica hinting (posizionamento subpixel); headless Linux di default si'
+  // e arrotonda ogni avanzamento di glifo al px CSS: testo ~1-2% piu' stretto e a capo diversi.
+  return chromium.launch({ args: ['--font-render-hinting=none'] });
 }
 
 /** mock: { "<glob o /regex/>": { status, body, delay, hang } } */
