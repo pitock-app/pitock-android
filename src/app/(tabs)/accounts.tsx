@@ -426,6 +426,8 @@ function Transactions({ rows, showKind = false }: { rows: Row[]; showKind?: bool
   const measure = (i: number, w: number) =>
     setWidths((prev) => (w > (prev[i] ?? 0) ? Object.assign([...prev], { [i]: w }) : prev));
   const headers = ["Data", "Conto", "Descrizione", "Categoria", "Importo", ...(showKind ? ["Esito"] : [])];
+  // Colonna descrizione (td senza nowrap): quanto resta dopo le altre, mai meno del min-content; così il testo va a capo.
+  const descWidth = Math.max(widths[2] ?? 0, outer - widths.reduce((a, w, i) => (i === 2 ? a : a + (w ?? 0)), 0));
   const longest = (text: string) => text.split(/\s+/).reduce((a, w) => (w.length > a.length ? w : a), "");
   // `word`: parola più lunga della descrizione, come il min-content della colonna in una tabella auto.
   const cell = (i: number, head: boolean, content: ReactNode, word?: string) => (
@@ -433,7 +435,7 @@ function Transactions({ rows, showKind = false }: { rows: Row[]; showKind?: bool
       key={i} onLayout={i === 2 ? undefined : (e) => measure(i, e.nativeEvent.layout.width)}
       style={[
         { paddingHorizontal: 8, paddingVertical: head ? 8 : 6 },
-        i === 2 ? { flex: 1, minWidth: widths[2] } : { minWidth: widths[i] },
+        i === 2 ? (widths[2] ? { width: descWidth } : { flex: 1 }) : { minWidth: widths[i] },
       ]}
     >
       {word ? (
