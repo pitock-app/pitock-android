@@ -74,8 +74,9 @@ export function authErrorMessage(err: { code?: string; status?: number }): strin
       return "Esiste già un account con questa email.";
     case "weak_password":
       return "La password è troppo debole.";
-    case "over_request_rate_limit":
     case "over_email_send_rate_limit":
+      return "Stiamo ricevendo molte registrazioni. Riprova tra qualche minuto.";
+    case "over_request_rate_limit":
       return "Troppi tentativi. Riprova tra qualche minuto.";
   }
   if (err.status === 429) return "Troppi tentativi. Riprova tra qualche minuto.";
