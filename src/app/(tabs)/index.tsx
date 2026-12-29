@@ -3,14 +3,15 @@ import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import {
-  Badge, Button, EmptyState, ErrorCard, Input, PageHeader, Screen, Section, Select, Skeleton, Spinner, Txt,
+  Badge, Button, EmptyState, ErrorCard, Input, Screen, Section, Select, Skeleton, Spinner, Txt,
 } from "@/ui/components";
 import {
   AxisLine, categoryColor, ChartCard, Chip, ColumnChart, DashSection, DataRows, Donut, Gauge, Heatmap,
-  HighlightCard, Hero, MultiLine, PeriodPicker, RankBars, Sankey, Scatter, SelectField, StackedBar,
+  HighlightCard, Hero, MultiLine, RankBars, Sankey, Scatter, StackedBar,
   useDashboardLayout,
 } from "@/ui/dash";
 import { AnimatedNumber, BarList } from "@/ui/charts";
+import { PeriodBar } from "@/ui/period-bar";
 import { LineActions, type EntryEdit } from "@/ui/entry-editor";
 import { Icon } from "@/ui/icons";
 import { useTheme, type Theme } from "@/ui/theme";
@@ -33,7 +34,6 @@ import {
 import { CATEGORY_LABEL } from "@/ui/labels";
 
 const WEEKDAYS = ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"];
-const SLIDER_MONTHS = 12;
 
 const day = (key: string) => formatDate(`${key}T12:00:00Z`);
 const short = formatShortDay;
@@ -577,10 +577,6 @@ export default function Dashboard() {
   const t = useTheme();
   const today = dayKey(new Date());
   const thisMonth = today.slice(0, 7);
-  const months = useMemo(
-    () => Array.from({ length: SLIDER_MONTHS }, (_, i) => a.addMonths(thisMonth, i + 1 - SLIDER_MONTHS)),
-    [thisMonth],
-  );
   const [range, setRange] = useState({ from: `${thisMonth}-01`, to: monthEnd(thisMonth) });
   const [filters, setFilters] = useState<a.Filters>({ store: null, category: null });
   const [drill, setDrill] = useState<string | null>(null);
@@ -727,10 +723,16 @@ export default function Dashboard() {
 
   return (
     <Screen onRefresh={() => data.refetch()}>
-      <PageHeader title="Dashboard" description="Dove vanno i tuoi soldi." />
       <View style={{ gap: 32 }}>
         <View style={{ gap: 12 }}>
-          <PeriodPicker months={months} from={from} to={to} onChange={(f, e) => setRange({ from: f, to: e })} />
+          <PeriodBar
+            today={today} range={range} store={filters.store} category={filters.category} stores={stores}
+            categoryOptions={CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABEL[c] }))}
+            onApply={(n) => {
+              setRange({ from: n.from, to: n.to });
+              setFilters({ store: n.store, category: n.category as a.Filters["category"] });
+            }}
+          />
           {(data.isFetching && data.isPlaceholderData) || layout.customized ? (
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
             {data.isFetching && data.isPlaceholderData ? (
@@ -746,21 +748,6 @@ export default function Dashboard() {
             ) : null}
           </View>
           ) : null}
-          <View style={{ gap: 12 }}>
-            <SelectField
-              look="card" label="Negozio" allLabel="Tutti i negozi" value={filters.store}
-              options={(filters.store && !stores.includes(filters.store) ? [filters.store, ...stores] : stores).map((s) => ({ value: s, label: s }))}
-              onChange={(store) => setFilters({ ...filters, store })}
-            />
-            <SelectField
-              look="card" label="Categoria" allLabel="Tutte le categorie" value={filters.category}
-              options={CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABEL[c] }))}
-              onChange={(category) => setFilters({ ...filters, category: category as a.Filters["category"] })}
-            />
-            <Button variant="ghost" icon="x" disabled={!filtered} style={{ height: 44 }} onPress={clearFilters}>
-              Togli i filtri
-            </Button>
-          </View>
         </View>
       {!valid ? null : data.isError && !data.data ? (
         <ErrorCard error={data.error} retry={data.refetch} />
