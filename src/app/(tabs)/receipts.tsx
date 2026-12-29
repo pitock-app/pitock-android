@@ -101,7 +101,7 @@ function ReceiptRow({ item }: { item: Item }) {
         </Txt>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
           <SourceBadge source={item.source} />
-          <ReceiptStatusBadge status={item.status} />
+          <ReceiptStatusBadge status={item.status} review={item.review} />
         </View>
       </View>
       <Icon name="chevron-right" size={16} color={t.mutedForeground} />

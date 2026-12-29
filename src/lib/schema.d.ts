@@ -3053,6 +3053,12 @@ export interface components {
             notes: string | null;
             isCurrent: boolean;
             editedByUser: boolean;
+            /**
+             * Format: date-time
+             * @description Quando l'utente ha confermato i dati con salvataggio e rilancio riuscito
+             */
+            userConfirmedAt: string | null;
+            review: components["schemas"]["Review"];
             /** Format: date-time */
             createdAt: string;
             items: components["schemas"]["ReceiptItem"][];
@@ -3066,6 +3072,11 @@ export interface components {
          * @enum {string}
          */
         Avoidability: "essenziale" | "utile" | "superfluo";
+        /**
+         * @description attention = da controllare (giallo: confidenza bassa, righe diverse dal totale o dati mancanti); ok = verde
+         * @enum {string}
+         */
+        Review: "attention" | "ok";
         ReceiptItem: {
             /** Format: uuid */
             id: string;
@@ -3130,6 +3141,7 @@ export interface components {
             total: number | null;
             currency: string | null;
             category: components["schemas"]["Category"] | null;
+            review?: components["schemas"]["Review"] & unknown;
             /** Format: uri */
             thumbnailUrl?: string;
             /** Format: date-time */
@@ -3185,6 +3197,8 @@ export interface components {
             /** @enum {string} */
             provider?: "anthropic" | "openai" | "openrouter";
             model?: string;
+            /** @description Il modello riceve l'estrazione corrente come dati confermati dall'utente, che prevalgono sempre; se riesce, lo scontrino diventa verde. Se fallisce lo scontrino resta extracted con errorCode. */
+            confirmCurrent?: boolean;
         };
         EntryPatch: {
             category?: components["schemas"]["Category"];

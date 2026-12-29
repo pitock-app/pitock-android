@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { SavePhase } from "@/ui/receipt-form";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -7,15 +8,16 @@ import {
   Badge, Button, EmptyState, ErrorState, ErrorText, Field, PageHeader, Callout, Screen, Select, Skeleton, Spinner, Txt,
 } from "@/ui/components";
 import { ReceiptStatusBadge, SourceBadge } from "@/ui/badges";
+import { Disclosure } from "@/ui/disclosure";
 import { Dialog, DialogActions, DialogFooter } from "@/ui/dialog";
 import { Icon, type IconName } from "@/ui/icons";
-import { PROVIDER_LABEL } from "@/ui/labels";
+import { CATEGORY_LABEL, PROVIDER_LABEL } from "@/ui/labels";
 import { BackLink, ReceiptFormView } from "@/ui/receipt-form";
 import { useTheme } from "@/ui/theme";
 import { toast } from "@/ui/toast";
 import { alpha, tokens } from "@/ui/tokens";
 import { api, type Schemas } from "@/lib/api";
-import { ApiError, extractionErrorMessage } from "@/lib/errors";
+import { ApiError, errorMessage, extractionErrorMessage } from "@/lib/errors";
 import { unwrap } from "@/lib/client";
 import { safeFileUrl } from "@/ui/file-url";
 import { formFromExtraction, type ReceiptForm } from "@/lib/receipt-form";
@@ -34,6 +36,41 @@ const merchantLabel = (name: string | null | undefined) => name?.trim() || "Eser
 const providerLabel = (p: string | null | undefined) =>
   !p ? NA : (PROVIDER_LABEL as Record<string, string>)[p] ?? p;
 const isPending = (status: string) => status === "uploaded" || status === "processing";
+
+/** Totali per categoria delle righe (quelle senza categoria seguono lo scontrino), in sola lettura. */
+function CategorySummary({ e }: { e: Schemas["ExtractionDetail"] }) {
+  const t = useTheme();
+  const totals = new Map<string, number>();
+  for (const i of e.items) {
+    const key = i.category ?? e.category ?? "altro";
+    const amount = i.amount ?? (i.unitPrice != null ? i.unitPrice * (i.quantity ?? 1) : 0);
+    totals.set(key, (totals.get(key) ?? 0) + amount);
+  }
+  const rows = [...totals.entries()].map(([key, total]) => ({ key, total })).sort((a, b) => b.total - a.total);
+  if (rows.length === 0) return null;
+  const sum = rows.reduce((s, r) => s + Math.max(r.total, 0), 0) || 1;
+  return (
+    <View style={{ gap: 12, marginBottom: 32 }}>
+      <Txt size="xl" weight="bold" accessibilityRole="header">Per categoria</Txt>
+      <View style={{ backgroundColor: t.card, borderRadius: 20, overflow: "hidden" }}>
+        {rows.map((r, i) => (
+          <View
+            key={r.key}
+            style={{ marginLeft: 16, paddingRight: 16, minHeight: 52, flexDirection: "row", alignItems: "center", gap: 12, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: t.border }}
+          >
+            <View style={{ flex: 1, gap: 6, paddingVertical: 8 }}>
+              <Txt>{(CATEGORY_LABEL as Record<string, string>)[r.key] ?? r.key}</Txt>
+              <View style={{ height: 6, borderRadius: 3, backgroundColor: t.soft, overflow: "hidden" }}>
+                <View style={{ height: 6, borderRadius: 3, backgroundColor: t.brand, width: `${Math.max(2, Math.round((Math.max(r.total, 0) / sum) * 100))}%` }} />
+              </View>
+            </View>
+            <Txt weight="semibold" style={{ fontVariant: ["tabular-nums"] }}>{formatCurrency(Math.round(r.total * 100) / 100, e.currency)}</Txt>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
 
 const H2 = ({ children }: { children: string }) => (
   <Txt size="lg" weight="semibold" accessibilityRole="header">{children}</Txt>
@@ -320,10 +357,7 @@ function History({ id }: { id: string }) {
     );
   }
   return (
-    <View style={{ gap: 12 }}>
-      <H2>Storico estrazioni</H2>
-      {content}
-    </View>
+    <Disclosure title="Storico estrazioni">{content}</Disclosure>
   );
 }
 
@@ -336,6 +370,11 @@ export default function ReceiptDetail() {
   const [showDelete, setShowDelete] = useState(false);
   const [provider, setProvider] = useState<Schemas["Provider"] | "">("");
   const [model, setModel] = useState("");
+  const [phase, setPhase] = useState<SavePhase>("idle");
+  const [relaunchError, setRelaunchError] = useState<string | null>(null);
+  // Blocca doppi invii e rilanci concorrenti prima del ridisegno.
+  const busy = useRef(false);
+  const confirmed = useRef(false);
 
   const detail = useQuery({
     queryKey: ["receipt", id],
@@ -378,6 +417,36 @@ export default function ReceiptDetail() {
       router.replace("/receipts");
     },
   });
+
+  /** Rilancio con le correzioni come dati confermati; attende la fine dell'elaborazione sul server. */
+  const relaunch = async () => {
+    setPhase("reextracting");
+    confirmed.current = false;
+    try {
+      await unwrap(api.POST("/v1/receipts/{id}/reextract", { ...path, body: { confirmCurrent: true } }));
+      for (let i = 0; i < 80; i++) {
+        await new Promise((r) => setTimeout(r, 1500));
+        const d = await unwrap(api.GET("/v1/receipts/{id}", path));
+        if (isPending(d.receipt.status)) continue;
+        if (d.receipt.errorCode) setRelaunchError(extractionErrorMessage(d.receipt.errorCode));
+        else confirmed.current = true;
+        break;
+      }
+    } catch (err) {
+      setRelaunchError(errorMessage(err));
+    } finally {
+      // Lista, dashboard e storico si aggiornano subito.
+      void client.invalidateQueries();
+      setPhase("idle");
+      busy.current = false;
+    }
+  };
+  const retry = () => {
+    if (busy.current) return;
+    busy.current = true;
+    setRelaunchError(null);
+    void relaunch();
+  };
 
   if (detail.isPending) {
     return (
@@ -424,66 +493,105 @@ export default function ReceiptDetail() {
     setShowDelete(true);
   };
 
+  const actionBusy = phase !== "idle";
+  const showForm = e && (!pending || actionBusy);
+  const failure =
+    phase === "idle" && !pending
+      ? (relaunchError ?? (receipt.status === "extracted" && receipt.errorCode ? extractionErrorMessage(receipt.errorCode) : null))
+      : null;
+
   return (
     <Screen gap={0} onRefresh={() => detail.refetch()}>
       <BackLink />
-      <View style={{ marginBottom: 8 }}>
-        <PageHeader
-          title={merchantLabel(e?.merchantName)}
-          description={formatDateTime(e?.purchasedAt ?? receipt.createdAt)}
-          actions={
-            <View accessibilityRole="toolbar" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-              {!isManual ? (
-                <Button variant="outline" icon="refresh-cw" style={{ height: 44 }} disabled={!canReextract} onPress={openReextract}>
-                  Rilancia estrazione
-                </Button>
-              ) : null}
-              <Button variant="destructive" icon="trash" style={{ height: 44 }} onPress={openDelete}>Elimina</Button>
-            </View>
-          }
-        />
+      <View style={{ gap: 12, marginBottom: 24 }}>
+        <H2>File originale</H2>
+        <Viewer receipt={receipt} fileUrl={fileUrl} />
       </View>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginBottom: 24 }}>
-        <SourceBadge source={receipt.source} />
-        <ReceiptStatusBadge status={receipt.status} />
-        {!isManual && !canReextract ? (
-          <Txt size="xs" tone="muted">Si può rilanciare a elaborazione finita.</Txt>
-        ) : null}
+      <View style={{ gap: 4, marginBottom: 24 }}>
+        <Txt size="xl" weight="semibold" accessibilityRole="header">{merchantLabel(e?.merchantName)}</Txt>
+        <Txt size="sm" tone="muted">{formatDateTime(e?.purchasedAt ?? receipt.createdAt)}</Txt>
+        <Txt
+          weight="bold"
+          style={{ fontSize: 44, lineHeight: 52, letterSpacing: -1.5, marginTop: 8, fontVariant: ["tabular-nums"] }}
+        >
+          {e?.total != null ? formatCurrency(e.total, e.currency) : "—"}
+        </Txt>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 8 }}>
+          <SourceBadge source={receipt.source} />
+          <ReceiptStatusBadge status={receipt.status} review={e?.review} />
+          {!isManual && !canReextract ? (
+            <Txt size="xs" tone="muted">Si può rilanciare a elaborazione finita.</Txt>
+          ) : null}
+        </View>
+        <View accessibilityRole="toolbar" style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 12 }}>
+          {!isManual ? (
+            <Button variant="outline" icon="refresh-cw" style={{ height: 48, flexGrow: 1 }} disabled={!canReextract || actionBusy} onPress={openReextract}>
+              Rilancia estrazione
+            </Button>
+          ) : null}
+          <Button variant="destructive" icon="trash" style={{ height: 48, flexGrow: 1 }} onPress={openDelete}>Elimina</Button>
+        </View>
       </View>
 
-      <View style={{ gap: 24 }}>
-        <View style={{ gap: 12 }}>
-          <H2>File originale</H2>
-          <Viewer receipt={receipt} fileUrl={fileUrl} />
-        </View>
+      {e ? <CategorySummary e={e} /> : null}
+
+      <View style={{ gap: 32 }}>
         <View style={{ gap: 16 }}>
-          <H2>Dati dello scontrino</H2>
           <StatusNotice status={receipt.status} errorCode={receipt.errorCode ?? null} />
-          {e && !pending ? (
-            <>
-              <Meta e={e} usage={usage} />
-              <ReceiptFormView
-                key={e.id}
-                mode="edit"
-                autoFocus={edit === "1"}
-                initial={editValues(e)}
-                onSave={async (form, input) => {
-                  const updated = await unwrap(
+          {failure ? (
+            <Notice error icon="circle-alert" title="Rilancio non riuscito">
+              <Txt size="sm">{failure}</Txt>
+              <Txt size="sm" tone="muted">Le tue correzioni sono salvate e lo scontrino resta da controllare.</Txt>
+              <Button variant="outline" style={{ height: 44, alignSelf: "flex-start" }} onPress={retry}>Riprova</Button>
+            </Notice>
+          ) : null}
+          {showForm ? (
+            <ReceiptFormView
+              key={e.id}
+              mode="edit"
+              autoFocus={edit === "1"}
+              initial={editValues(e)}
+              phase={phase}
+              savedMessage={() => (confirmed.current ? "Dati confermati: lo scontrino è pronto." : "Modifiche salvate.")}
+              onSave={async (form, input) => {
+                if (busy.current) return;
+                busy.current = true;
+                setRelaunchError(null);
+                setPhase("saving");
+                let updated: Schemas["ExtractionDetail"];
+                try {
+                  updated = await unwrap(
                     api.PATCH("/v1/extractions/{id}", { params: { path: { id: e.id } }, body: toPatch(form, input, e) }),
                   );
+                } catch (err) {
+                  setPhase("idle");
+                  busy.current = false;
+                  throw err;
+                }
+                confirmed.current = false;
+                // Giallo: rilancia con le correzioni come dati confermati. Verde: salva e basta.
+                if (e.review === "attention" && !isManual) await relaunch();
+                else {
                   void client.invalidateQueries();
-                  return editValues(updated);
-                }}
-              />
-            </>
+                  setPhase("idle");
+                  busy.current = false;
+                }
+                return editValues(updated);
+              }}
+            />
           ) : null}
           {!e && !pending && receipt.status !== "failed" ? (
             <Txt size="sm" tone="muted">Non ci sono ancora dati estratti per questo scontrino.</Txt>
           ) : null}
         </View>
-      </View>
 
-      <View style={{ marginTop: 32 }}><History id={id} /></View>
+        {e && !pending ? (
+          <Disclosure title="Dettagli dell'estrazione">
+            <Meta e={e} usage={usage} />
+          </Disclosure>
+        ) : null}
+        <History id={id} />
+      </View>
 
       <Dialog
         variant="dialog" open={showReextract && canReextract} onClose={() => setShowReextract(false)}

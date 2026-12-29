@@ -9,10 +9,14 @@ type S = components["schemas"];
  * failed destructive + circle-alert; pending_upload outline + cloud-upload; uploaded secondary
  * + clock; processing secondary + Loader2 animate-spin.
  */
-export function ReceiptStatusBadge({ status }: { status: S["ReceiptStatus"] }) {
+export function ReceiptStatusBadge({ status, review }: { status: S["ReceiptStatus"]; review?: S["Review"] }) {
   const label = RECEIPT_STATUS_LABEL[status];
   switch (status) {
-    case "extracted": return <Badge variant="brand" icon="circle-check" label={label} />;
+    case "extracted":
+      // Giallo se la lettura chiede correzioni, verde altrimenti (come la web).
+      return review === "attention"
+        ? <Badge variant="brand" icon="triangle-alert" label="Da controllare" />
+        : <Badge colors={{ bg: "#047857", fg: "#ffffff" }} icon="circle-check" label={label} />;
     case "failed": return <Badge variant="destructive" icon="circle-alert" label={label} />;
     case "pending_upload": return <Badge variant="outline" icon="cloud-upload" label={label} />;
     case "uploaded": return <Badge variant="secondary" icon="clock" label={label} />;
